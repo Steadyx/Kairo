@@ -16,10 +16,8 @@ internal fun createInAppUpdateCoordinator(
     onPromptChanged: (InAppUpdatePrompt?) -> Unit,
 ): InAppUpdateCoordinator = PlayInAppUpdateCoordinator(activity, onPromptChanged)
 
-private class PlayInAppUpdateCoordinator(
-    activity: Activity,
-    private val onPromptChanged: (InAppUpdatePrompt?) -> Unit,
-) : InAppUpdateCoordinator {
+private class PlayInAppUpdateCoordinator(activity: Activity, private val onPromptChanged: (InAppUpdatePrompt?) -> Unit,) :
+    InAppUpdateCoordinator {
     private val updateManager: AppUpdateManager = AppUpdateManagerFactory.create(activity)
     private val updateOptions = AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build()
 
