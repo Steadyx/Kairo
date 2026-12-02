@@ -11,12 +11,15 @@ import com.google.android.play.core.install.model.AppUpdateType
 import com.google.android.play.core.install.model.InstallStatus
 import com.google.android.play.core.install.model.UpdateAvailability
 
-internal enum class InAppUpdateAction {
-    START_UPDATE,
-    RESTART_TO_INSTALL,
-}
+internal fun createInAppUpdateCoordinator(
+    activity: Activity,
+    onPromptChanged: (InAppUpdatePrompt?) -> Unit,
+): InAppUpdateCoordinator = PlayInAppUpdateCoordinator(activity, onPromptChanged)
 
-internal class PlayInAppUpdateCoordinator(activity: Activity, private val onPromptChanged: (InAppUpdatePrompt?) -> Unit,) {
+private class PlayInAppUpdateCoordinator(
+    activity: Activity,
+    private val onPromptChanged: (InAppUpdatePrompt?) -> Unit,
+) : InAppUpdateCoordinator {
     private val updateManager: AppUpdateManager = AppUpdateManagerFactory.create(activity)
     private val updateOptions = AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build()
 
@@ -40,22 +43,22 @@ internal class PlayInAppUpdateCoordinator(activity: Activity, private val onProm
     private var availablePromptSuppressed = false
     private var currentPrompt: InAppUpdatePrompt? = null
 
-    fun start(launcher: ActivityResultLauncher<IntentSenderRequest>) {
+    override fun start(launcher: ActivityResultLauncher<IntentSenderRequest>) {
         updateFlowLauncher = launcher
         updateManager.registerListener(installStateListener)
         refreshUpdateState()
     }
 
-    fun stop() {
+    override fun stop() {
         updateManager.unregisterListener(installStateListener)
         updateFlowLauncher = null
     }
 
-    fun refreshUpdateState() {
+    override fun refreshUpdateState() {
         requestUpdateState()
     }
 
-    fun checkForUpdates(onResult: (InAppUpdateCheckResult) -> Unit) {
+    override fun checkForUpdates(onResult: (InAppUpdateCheckResult) -> Unit) {
         availablePromptSuppressed = false
         requestUpdateState(onResult)
     }
@@ -88,21 +91,21 @@ internal class PlayInAppUpdateCoordinator(activity: Activity, private val onProm
             }
     }
 
-    fun perform(action: InAppUpdateAction) {
+    override fun perform(action: InAppUpdateAction) {
         when (action) {
             InAppUpdateAction.START_UPDATE -> startFlexibleUpdate()
             InAppUpdateAction.RESTART_TO_INSTALL -> completeUpdate()
         }
     }
 
-    fun dismiss(prompt: InAppUpdatePrompt) {
+    override fun dismiss(prompt: InAppUpdatePrompt) {
         if (prompt == InAppUpdatePrompt.UPDATE_AVAILABLE) {
             availablePromptSuppressed = true
         }
         publishPrompt(null)
     }
 
-    fun onUpdateFlowResult(resultCode: Int) {
+    override fun onUpdateFlowResult(resultCode: Int) {
         if (resultCode != Activity.RESULT_OK) {
             availablePromptSuppressed = true
         }

@@ -153,25 +153,26 @@ start a compatible daemon:
 2. Open the project root in Android Studio.
 3. Let Android Studio sync the Gradle project and install any missing SDK components.
 4. Select an emulator or connected Android device running API 24+.
-5. Run the `app` configuration.
+5. Select `playDebug` or `fdroidDebug` in **Build Variants**, then run the `app` configuration.
 
 Android Studio uses the `debug` build type by default. It installs as **Kairo Dev**
 with application ID `com.kairo.reader.debug`, so it can coexist with the Play
 Store app (`com.kairo.reader`) on the same device. The two installations keep
-separate libraries, settings, and app data.
+separate libraries, settings, and app data. The two debug flavours share the
+debug app ID; install one at a time or install one over the other.
 
 ### Command Line
 
 Build a debug APK:
 
 ```bash
-./gradlew assembleDebug
+./gradlew assemblePlayDebug
 ```
 
 Install the debug build on a connected device or running emulator:
 
 ```bash
-./gradlew installDebug
+./gradlew installPlayDebug
 ```
 
 Release builds do not use the debug suffix or dev label. They retain the
@@ -179,10 +180,21 @@ production application ID `com.kairo.reader` and app name `Kairo`; follow
 [`docs/branching-and-releases.md`](docs/branching-and-releases.md) when
 preparing a Play Store build.
 
-Run unit tests:
+For a build without Google Play's in-app updater:
 
 ```bash
-./gradlew testDebugUnitTest
+./gradlew assembleFdroidDebug
+./gradlew assembleFdroidRelease
+```
+
+The F-Droid release command produces an unsigned APK without the Play upload key.
+It is intended for distribution signing, not immediate installation. See the
+[release guide](docs/branching-and-releases.md#f-droid-build) for signing details.
+
+Run unit tests for both flavours:
+
+```bash
+./gradlew testPlayDebugUnitTest testFdroidDebugUnitTest
 ```
 
 Run static analysis:
@@ -194,7 +206,7 @@ Run static analysis:
 If you want the Android lint pass as well:
 
 ```bash
-./gradlew lintDebug
+./gradlew lintPlayDebug lintFdroidDebug
 ```
 
 ## Project Structure

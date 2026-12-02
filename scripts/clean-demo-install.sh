@@ -17,7 +17,7 @@ the next install is fresh for screenshots and demos.
 
 Options:
   --yes      Required. Confirms PACKAGE will be uninstalled after backup.
-  --install  Run ./gradlew :app:installDebug after uninstalling.
+  --install  Run ./gradlew :app:installPlayDebug after uninstalling.
 
 Environment overrides:
   PACKAGE=$PACKAGE
@@ -79,7 +79,7 @@ adb uninstall "$PACKAGE" >/dev/null
 if [ "$INSTALL_AFTER_CLEAN" -eq 1 ]; then
     printf 'Installing fresh debug build...\n'
     REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-    (cd "$REPO_ROOT" && ./gradlew :app:installDebug)
+    (cd "$REPO_ROOT" && ./gradlew :app:installPlayDebug)
 fi
 
 printf 'Clean install prep complete.\n'
