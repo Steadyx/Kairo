@@ -5,6 +5,7 @@ import com.kairo.reader.core.model.LibrarySearchResult
 import com.kairo.reader.core.model.LibrarySearchResultKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -22,10 +23,12 @@ class LibrarySearchControllerTest {
         val repository = object : LibrarySearchRepository {
             override suspend fun search(query: String, bookId: String?): List<LibrarySearchResult> = emptyList()
 
-            override fun searchUpdates(query: String, bookId: String?, resultPage: Int) =
-                flowOf(LibrarySearchUpdate(listOf(result("$query-$resultPage")), true, resultPage == 0)).also {
+            override fun searchUpdates(query: String, bookId: String?, cursor: LibrarySearchCursor?): Flow<LibrarySearchUpdate> {
+                val resultPage = if (cursor == null) 0 else 1
+                return flowOf(LibrarySearchUpdate(listOf(result("$query-$resultPage")), true, pageBoundary(query, cursor))).also {
                     calls += query to resultPage
                 }
+            }
         }
         val controller = LibrarySearchController(repository, this, debounceMs = 0L)
 
@@ -47,9 +50,10 @@ class LibrarySearchControllerTest {
         val repository = object : LibrarySearchRepository {
             override suspend fun search(query: String, bookId: String?): List<LibrarySearchResult> = emptyList()
 
-            override fun searchUpdates(query: String, bookId: String?, resultPage: Int) = flow {
+            override fun searchUpdates(query: String, bookId: String?, cursor: LibrarySearchCursor?) = flow {
+                val resultPage = if (cursor == null) 0 else 1
                 if (resultPage == 1 && failPage) error("unavailable")
-                emit(LibrarySearchUpdate(listOf(result("$resultPage")), true, resultPage == 0))
+                emit(LibrarySearchUpdate(listOf(result("$resultPage")), true, pageBoundary(query, cursor)))
             }
         }
         val controller = LibrarySearchController(repository, this, debounceMs = 0L)
@@ -145,3 +149,6 @@ private fun result(id: String): LibrarySearchResult =
         title = id,
         snippet = id,
     )
+
+private fun pageBoundary(query: String, previous: LibrarySearchCursor?): LibrarySearchCursor? =
+    if (previous == null) LibrarySearchCursor(query, null, 20L, null, null) else null

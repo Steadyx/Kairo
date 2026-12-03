@@ -27,11 +27,15 @@ import com.kairo.reader.core.model.BookmarkItem
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.EditSavedAnnotationRequest
 import com.kairo.reader.core.model.HighlightColor
+import com.kairo.reader.core.model.ReadingSessionItem
 import com.kairo.reader.core.model.SavedAnnotation
 import com.kairo.reader.core.model.SavedAnnotationItem
 import com.kairo.reader.core.model.SavedAnnotationKind
 import com.kairo.reader.data.books.TextImportRequest
+import com.kairo.reader.ui.navigation.rememberLibraryMomentum
 import com.kairo.reader.ui.theme.KairoTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -334,12 +338,14 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun tabsOpenSavedAndMomentumViews() {
+    fun sessionHistoryIsCollectedOnlyOnMomentumTab() {
+        val sessions = MutableStateFlow(emptyList<ReadingSessionItem>())
         composeRule.setContent {
             KairoTheme {
                 LibraryScreen(
                     books = listOf(sampleBook),
                     bookmarks = emptyList(),
+                    momentum = { rememberLibraryMomentum(sessions, 0L, Dispatchers.Default) },
                     bookProgress = emptyMap(),
                     onOpen = {},
                     onOpenBookmark = { _, _, _ -> },
@@ -354,6 +360,7 @@ class LibraryScreenTest {
             }
         }
 
+        composeRule.runOnIdle { assertEquals(0, sessions.subscriptionCount.value) }
         composeRule.onNodeWithText(
             composeRule.activity.getString(R.string.library_tab_saved),
         ).performClick()
@@ -361,15 +368,24 @@ class LibraryScreenTest {
             composeRule.activity.getString(R.string.saved_title),
         ).assertIsDisplayed()
 
+        composeRule.runOnIdle { assertEquals(0, sessions.subscriptionCount.value) }
         composeRule.onNodeWithText(
             composeRule.activity.getString(R.string.library_tab_momentum),
         ).performClick()
-        composeRule.onNodeWithText(
-            composeRule.activity.getString(R.string.momentum_this_week),
-        ).assertIsDisplayed()
+        val summaryTitle = composeRule.activity.getString(R.string.momentum_this_week)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(summaryTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(summaryTitle).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(1, sessions.subscriptionCount.value) }
         composeRule.onNodeWithText(
             composeRule.activity.getString(R.string.momentum_stored_locally),
         ).assertIsDisplayed()
+
+        composeRule.onNodeWithText(
+            composeRule.activity.getString(R.string.library_tab_books),
+        ).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { sessions.subscriptionCount.value == 0 }
     }
 
     @Test

@@ -150,6 +150,7 @@ android {
         // New library releases are maintenance advice, not a defect in the pinned build.
         // Keep them visible without forcing unplanned runtime upgrades to pass CI.
         informational += "GradleDependency"
+        informational += "NewerVersionAvailable"
         warningsAsErrors = true
         error += "AutoboxingStateCreation"
         abortOnError = true

@@ -594,6 +594,23 @@ class PersistenceIntegrityTest {
         }
 
     @Test
+    fun asciiCandidateFilterRejectsOnlyDefiniteMissesAndPreservesLiteralSearch() =
+        runBlocking {
+            val texts = listOf("ascii noise", "KITE", "😀 Kİte", "ſun", "literal %_\\", "has\u0000KITE")
+            insertBookWithChapters(BOOK_ID, "Book", texts)
+            val candidates = database.searchDao().searchPassageChapterMetadataPage(BOOK_ID, -1, 20, "kite")
+            assertEquals(listOf(1, 2, 3, 5), candidates.map { it.chapterIndex })
+            assertTrue(candidates.all { it.plainText.isEmpty() })
+            for (query in listOf("kite", "sun", "%_\\", "😀", "İt")) {
+                val expected = texts.mapIndexedNotNull { index, text ->
+                    val offset = text.indexOf(query, ignoreCase = true)
+                    if (offset < 0) null else index to text.codePointCount(0, offset)
+                }
+                assertEquals(expected, searchPassages(query).map { it.chapterIndex to it.matchStartCodePointOffset })
+            }
+        }
+
+    @Test
     fun passageSearchPagesEachBookInStableGlobalOrder() =
         runBlocking {
             insertBookWithChapters(

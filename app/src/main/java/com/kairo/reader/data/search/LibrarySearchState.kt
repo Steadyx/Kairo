@@ -38,9 +38,11 @@ class LibrarySearchController(
     private var searchJob: Job? = null
     private var lastQuery = ""
     private var resultPage = 0
+    private val pageStarts = mutableMapOf<Int, LibrarySearchCursor>()
 
     fun search(rawQuery: String) {
         val query = normalizeLibrarySearchQuery(rawQuery)
+        pageStarts.clear()
         lastQuery = query
         resultPage = 0
         searchPage()
@@ -48,6 +50,7 @@ class LibrarySearchController(
 
     fun changePage(page: Int) {
         if (page < 0 || (page == resultPage && mutableState.value !is LibrarySearchState.Error)) return
+        if (page > 0 && page !in pageStarts) return
         resultPage = page
         searchPage()
     }
@@ -55,6 +58,7 @@ class LibrarySearchController(
     private fun searchPage() {
         val query = lastQuery
         val requestedPage = resultPage
+        val cursor = pageStarts[requestedPage]
         searchJob?.cancel()
         if (query.length < LibrarySearchConstraints.MIN_QUERY_LENGTH) {
             mutableState.value = LibrarySearchState.Idle
@@ -65,7 +69,14 @@ class LibrarySearchController(
             scope.launch {
                 try {
                     delay(debounceMs)
-                    repository.searchUpdates(query, bookId, requestedPage).collect { update ->
+                    repository.searchUpdates(query, bookId, cursor).collect { update ->
+                        if (update.isComplete) {
+                            if (update.nextCursor != null) {
+                                pageStarts[requestedPage + 1] = update.nextCursor
+                            } else {
+                                pageStarts.remove(requestedPage + 1)
+                            }
+                        }
                         mutableState.value = LibrarySearchState.Success(
                             query,
                             update.results.take(LibrarySearchConstraints.MAX_RESULTS),
@@ -89,6 +100,7 @@ class LibrarySearchController(
     fun cancel() {
         searchJob?.cancel()
         searchJob = null
+        pageStarts.clear()
         mutableState.value = LibrarySearchState.Idle
     }
 }
