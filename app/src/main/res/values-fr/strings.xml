@@ -108,7 +108,7 @@
     <string name="focus_settings_subtitle">Mode minimal et options Ne pas déranger</string>
 
     <string name="rsvp_settings_title">Paramètres de lecture rapide</string>
-    <string name="rsvp_settings_subtitle">Profil temporel, lisibilité, affichage</string>
+    <string name="rsvp_settings_subtitle">Groupes de mots, rythme de lecture et profils</string>
     <string name="rsvp_preparing">Préparation de la lecture rapide…</string>
     <string name="rsvp_empty_state">Aucun contenu à afficher.\nTouchez pour revenir.</string>
     <string name="rsvp_quick_settings_title">Réglages rapides</string>
@@ -120,8 +120,12 @@
     <string name="rsvp_positioning_hint">Mode de positionnement - balayez pour déplacer\nTouchez ici pour terminer</string>
     <string name="rsvp_text_size_title">Taille du texte</string>
     <string name="rsvp_text_brightness_subtitle">Atténue le mot de lecture rapide sans changer le thème.</string>
-    <string name="rsvp_quick_tune_title">Réglage rapide</string>
-    <string name="rsvp_quick_tune_subtitle">Commencez ici. Les contrôles avancés sont ci-dessous.</string>
+    <string name="rsvp_words_at_once_title">Mots à la fois</string>
+    <string name="rsvp_one_word">1 mot</string>
+    <string name="rsvp_up_to_words">Jusqu’à %1$d</string>
+    <string name="rsvp_quick_appearance_title">Apparence et position</string>
+    <string name="rsvp_quick_appearance_subtitle">Thème, mode concentration et position des mots.</string>
+    <string name="rsvp_quick_tune_title">Réglages de lecture</string>
     <string name="rsvp_min_word_time_title">Temps minimum par mot</string>
     <string name="rsvp_min_word_time_subtitle">Plancher pour tout mot affiché.</string>
     <string name="rsvp_long_word_min_title">Minimum mots longs</string>
@@ -131,7 +135,7 @@
     <string name="rsvp_adaptive_pacing_title">Rythme automatique</string>
     <string name="rsvp_adaptive_pacing_subtitle">Ajuste les transitions et les fins de phrase. L’aide à la lecture fonctionne indépendamment.</string>
     <string name="rsvp_display_title">Affichage</string>
-    <string name="rsvp_display_subtitle">Affecte uniquement l\'écran de lecture rapide.</string>
+    <string name="rsvp_display_subtitle">Luminosité du texte, repères et mise en évidence des lettres.</string>
     <string name="rsvp_speed_limits_title">Limites de vitesse</string>
     <string name="rsvp_speed_limits_enabled">Vitesses extrêmes activées</string>
     <string name="rsvp_speed_limits_disabled">Vitesses extrêmes désactivées</string>
@@ -186,7 +190,6 @@
     <string name="rsvp_vertical_position_title">Position verticale</string>
     <string name="rsvp_left_bias_title">Biais à gauche</string>
     <string name="rsvp_profile_title">Profil de lecture rapide</string>
-    <string name="rsvp_profile_label">Profil</string>
     <string name="rsvp_profile_custom">Personnalisé</string>
     <string name="rsvp_profile_unsaved_tweaks">Ajustements non enregistrés</string>
     <string name="rsvp_profile_saved_profile">Profil enregistré</string>
@@ -217,7 +220,7 @@
     <string name="settings_title">Paramètres</string>
     <string name="settings_language_title">Langue</string>
     <string name="settings_language_system_default">Par défaut du système</string>
-    <string name="settings_rsvp_subtitle">Vitesse, timing, lisibilité, typographie de lecture rapide</string>
+    <string name="settings_rsvp_subtitle">Vitesse, nombre de mots affichés et rythme de lecture</string>
     <string name="settings_reset_defaults">Réinitialiser</string>
     <string name="settings_advanced_title">Paramètres avancés</string>
     <string name="settings_advanced_subtitle">Tous les réglages, regroupés par section.</string>
@@ -273,9 +276,7 @@
     <string name="reader_image_hold_to_view">Maintenir pour afficher</string>
     <string name="reader_image_viewer_hint">Pincez pour zoomer. Faites glisser pour déplacer. Touchez deux fois pour réinitialiser.</string>
     <string name="rsvp_reading_speed_title">Vitesse de lecture</string>
-    <string name="rsvp_reading_speed_subtitle">Plus lent à gauche, plus rapide à droite.</string>
     <string name="rsvp_reading_speed_details_subtitle">Rythme global uniquement. Les profils modèlent toujours les pauses et la cadence.</string>
-    <string name="rsvp_reading_speed_summary">Vitesse de lecture : %1$s • %2$d/100</string>
     <string name="rsvp_reading_speed_indicator">%1$s • %2$d/100</string>
     <string name="rsvp_speed_band_very_slow">Très lent</string>
     <string name="rsvp_speed_band_slow">Lent</string>
@@ -319,8 +320,6 @@
     <string name="rsvp_punctuation_landing_title">Atterrissage de ponctuation</string>
     <string name="rsvp_punctuation_landing_subtitle">Ajoute une petite tenue après une ponctuation forte afin que les arrêts et tournants de proposition ne paraissent pas coupés.</string>
     <string name="rsvp_phrase_chunk_size_title">Mots max. par groupe</string>
-    <string name="rsvp_phrase_chunk_size_subtitle">Limite les groupes de phrase à 2 ou 3 mots lorsque le texte se lit naturellement.</string>
-    <string name="format_words">%1$d mots</string>
     <string name="rsvp_profile_narrative">Narratif</string>
     <string name="rsvp_profile_narrative_description">Récit expressif avec une accentuation douce et des dialogues</string>
     <string name="rsvp_profile_focus">Focus</string>
@@ -369,13 +368,13 @@
     <string name="starting_tutorial_rsvp_playback_title">Mettre en pause et avancer dans RSVP</string>
     <string name="starting_tutorial_rsvp_playback_body">Touchez l’écran RSVP pour mettre en pause ou reprendre. Lorsque les contrôles sont ouverts, utilisez le bouton central pour lire ou mettre en pause, et les boutons latéraux pour reculer ou avancer image par image.</string>
     <string name="starting_tutorial_rsvp_topbar_title">Ouvrir les outils RSVP</string>
-    <string name="starting_tutorial_rsvp_topbar_body">Quand RSVP est en pause, ce bouton de réglages ouvre des contrôles rapides pour le thème, le mode focus, le tempo, la taille du texte et le panneau complet de réglage RSVP.</string>
+    <string name="starting_tutorial_rsvp_topbar_body">Mettez la lecture en pause et ouvrez les réglages rapides pour modifier la vitesse ou la taille du texte.</string>
     <string name="starting_tutorial_rsvp_gestures_title">Utiliser les gestes RSVP</string>
     <string name="starting_tutorial_rsvp_gestures_body">Utilisez les gestes directement dans la vue RSVP. Balayez vers le haut ou le bas pour changer le WPM, et vers la gauche ou la droite pour parcourir la session.</string>
     <string name="starting_tutorial_rsvp_exit_title">Quitter le mode RSVP</string>
     <string name="starting_tutorial_rsvp_exit_body">Pour quitter RSVP, maintenez l’écran appuyé ou touchez le X en haut à droite. Un appui long doit ressembler à une brève pression-relâche, pas à un glissement.</string>
-    <string name="starting_tutorial_rsvp_settings_title">Ouvrir les réglages RSVP avancés</string>
-    <string name="starting_tutorial_rsvp_settings_body">Ouvre l’écran de réglages RSVP approfondis, où vous pouvez affiner le minutage, la typographie, les profils et le comportement de lisibilité du moteur de lecture.</string>
+    <string name="starting_tutorial_rsvp_settings_title">Ouvrir les réglages RSVP</string>
+    <string name="starting_tutorial_rsvp_settings_body">Choisissez le nombre de mots affichés à la fois, réglez l’aide à la lecture ou essayez le rythme sur un extrait.</string>
     <string name="starting_tutorial_hint_scrub">Balayage gauche/droite</string>
     <string name="starting_tutorial_hint_tempo">WPM haut/bas</string>
     <string name="starting_tutorial_hint_hold_exit">Maintenir pour quitter</string>
@@ -396,8 +395,8 @@
     <string name="rsvp_positioning_grid_snap_title">Force d’alignement</string>
     <string name="rsvp_positioning_grid_snap_subtitle">Force avec laquelle la position est attirée vers les lignes de la grille.</string>
     <string name="rsvp_positioning_grid_snap_value">%1$d%%</string>
-    <string name="rsvp_comprehension_title">Compréhension</string>
-    <string name="rsvp_comprehension_subtitle">Contexte périphérique, groupes de mots naturels et relecture plus facile.</string>
+    <string name="rsvp_comprehension_title">Relecture et contexte</string>
+    <string name="rsvp_comprehension_subtitle">Affichez les mots voisins ou ralentissez à la relecture d’un passage.</string>
     <string name="rsvp_context_assist_title">Aide contextuelle</string>
     <string name="rsvp_context_assist_off">Désactivée</string>
     <string name="rsvp_context_assist_previous">Mots précédents</string>
@@ -641,7 +640,7 @@
     <string name="rsvp_context_assist_clause_description">Affiche les mots autour du mot actuel dans la proposition selon la place disponible, sans déplacer le mot principal. Faites une pause pour revoir la proposition.</string>
     <string name="rsvp_context_assist_off_description">Affiche uniquement le texte principal.</string>
     <string name="rsvp_difficult_word_support_title">Aide à la lecture</string>
-    <string name="rsvp_difficult_word_support_subtitle">Plus de temps pour les mots et les phrases ; en anglais, la familiarité des mots compte aussi.</string>
+    <string name="rsvp_difficult_word_support_subtitle">Accordez plus de temps aux mots et aux expressions difficiles.</string>
     <string name="rsvp_word_parts_title">Guidage par segments</string>
     <string name="rsvp_word_parts_subtitle">Surligne successivement les segments de certains longs mots anglais. Le temps supplémentaire se règle séparément.</string>
     <string name="rsvp_reading_support_off">Désactivée</string>
