@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.kairo.reader.BuildConfig
 import com.kairo.reader.R
 import com.kairo.reader.ui.tutorial.StartingTutorialOverlay
 import com.kairo.reader.ui.tutorial.StartingTutorialOverlayState
@@ -162,7 +163,7 @@ private fun SettingsHomeRows(
     tutorialTargetRequesters: Map<String, BringIntoViewRequester>,
 ) {
     val rows =
-        listOf(
+        listOfNotNull(
             SettingsHomeRow(
                 title = stringResource(R.string.theme_settings_title),
                 subtitle = stringResource(R.string.theme_settings_subtitle),
@@ -215,12 +216,16 @@ private fun SettingsHomeRows(
                 targetId = StartingTutorialTargetIds.SETTINGS_CHANGELOG,
                 onClick = actions.onOpenChangelog,
             ),
-            SettingsHomeRow(
-                title = stringResource(R.string.update_check_title),
-                subtitle = stringResource(R.string.update_check_subtitle),
-                icon = Icons.Default.Refresh,
-                onClick = actions.onCheckForUpdates,
-            ),
+            if (BuildConfig.HAS_IN_APP_UPDATES) {
+                SettingsHomeRow(
+                    title = stringResource(R.string.update_check_title),
+                    subtitle = stringResource(R.string.update_check_subtitle),
+                    icon = Icons.Default.Refresh,
+                    onClick = actions.onCheckForUpdates,
+                )
+            } else {
+                null
+            },
             SettingsHomeRow(
                 title = stringResource(R.string.info_settings_title),
                 subtitle = stringResource(R.string.info_settings_subtitle),

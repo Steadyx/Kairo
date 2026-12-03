@@ -19,8 +19,9 @@ internal fun applyPlaybackEffects(
     frames: MutableList<RsvpFrame>,
     config: RsvpConfig,
     startFrameIndex: Int = 0,
+    sourceWordProgress: DoubleArray? = null,
 ) {
-    RsvpSessionTimingPolicy.applyInitialSessionRamps(frames = frames, config = config, startFrameIndex = startFrameIndex)
+    RsvpSessionTimingPolicy.applyInitialSessionRamps(frames, config, startFrameIndex, sourceWordProgress)
     applyBlinkSeparation(frames, config)
 }
 

@@ -2,6 +2,7 @@ package com.kairo.reader.ui.settings
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
+import com.kairo.reader.BuildConfig
 import com.kairo.reader.R
 import java.text.Normalizer
 import java.util.Locale
@@ -35,6 +36,13 @@ enum class SettingsSearchPage(@StringRes val titleRes: Int) {
 internal val settingsSearchEntries = themeSearchEntries + rsvpSearchEntries + readerSearchEntries + bionicSearchEntries +
     focusSearchEntries + infoSearchEntries + languageSearchEntries + updatesSearchEntries + tutorialSearchEntries + resetSearchEntries
 
+internal fun settingsSearchEntryForId(id: String?): SettingsSearchEntry? {
+    if (id == null) return null
+    // Both former phrase controls now open Words at once, including restored navigation entries.
+    val targetId = if (id == "rsvp.rsvp_phrase_chunk_size_title") "rsvp.rsvp_phrase_chunking_title" else id
+    return settingsSearchEntries.find { it.id == targetId }
+}
+
 internal data class SettingsSearchDocument(
     val entry: SettingsSearchEntry,
     val title: String,
@@ -47,8 +55,11 @@ internal data class SettingsSearchDocument(
     val searchableText = normalizeSettingsQuery(listOfNotNull(title, description, location, requirement, keywords).joinToString(" "))
 }
 
+internal fun availableSettingsSearchEntries(): List<SettingsSearchEntry> =
+    settingsSearchEntries.filter { BuildConfig.HAS_IN_APP_UPDATES || it.page != SettingsSearchPage.UPDATES }
+
 internal fun buildSettingsSearchIndex(resources: Resources): List<SettingsSearchDocument> =
-    settingsSearchEntries.map { entry ->
+    availableSettingsSearchEntries().map { entry ->
         val location = listOfNotNull(
             resources.getString(entry.page.titleRes),
             R.string.settings_advanced_title.takeIf { entry.advanced }?.let(resources::getString),

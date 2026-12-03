@@ -1,5 +1,6 @@
 package com.kairo.reader.ui.settings
 
+import com.kairo.reader.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,6 +46,13 @@ class SettingsSearchTest {
         assertEquals(settingsSearchEntries.size, settingsSearchEntries.map { it.id }.distinct().size)
         assertEquals(SettingsSearchPage.entries.toSet(), settingsSearchEntries.map { it.page }.toSet())
         assertTrue(settingsSearchEntries.all { it.id.matches(Regex("[a-z0-9_.]+")) })
+    }
+
+    @Test
+    fun updateSearchEntryIsOnlyAvailableInPlayBuilds() {
+        val availablePages = availableSettingsSearchEntries().map { it.page }.toSet()
+        assertEquals(BuildConfig.FLAVOR == "play", SettingsSearchPage.UPDATES in availablePages)
+        assertTrue(SettingsSearchPage.CHANGELOG in availablePages)
     }
 
     private fun document(

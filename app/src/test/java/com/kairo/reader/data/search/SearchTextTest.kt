@@ -32,6 +32,16 @@ class SearchTextTest {
     }
 
     @Test
+    fun incrementalCodePointOffsetsMatchPrefixCountsEvenAtSurrogateBoundaries() {
+        val text = "😀a😀b"
+        for (start in 0..text.length) {
+            for (end in start..text.length) {
+                assertEquals(text.codePointCount(0, end) - text.codePointCount(0, start), text.codePointAdvance(start, end))
+            }
+        }
+    }
+
+    @Test
     fun snippetAddsEllipsesAndNormalizesWhitespace() {
         val text = "Before words\n\nThe searched phrase appears after words"
 

@@ -11,11 +11,12 @@ internal object RsvpSessionTimingPolicy {
         frames: MutableList<RsvpFrame>,
         config: RsvpConfig,
         startFrameIndex: Int = 0,
+        cachedWordProgress: DoubleArray? = null,
     ) {
         if (frames.isEmpty()) return
 
         val safeStart = startFrameIndex.coerceIn(frames.indices)
-        applyWordRamps(frames, config, safeStart)
+        applyWordRamps(frames, config, safeStart, cachedWordProgress)
 
         frames[safeStart] =
             frames[safeStart].copy(
@@ -30,9 +31,14 @@ internal object RsvpSessionTimingPolicy {
             )
     }
 
-    private fun applyWordRamps(frames: MutableList<RsvpFrame>, config: RsvpConfig, start: Int) {
+    private fun applyWordRamps(
+        frames: MutableList<RsvpFrame>,
+        config: RsvpConfig,
+        start: Int,
+        cachedWordProgress: DoubleArray?,
+    ) {
         if (config.rampUpFrames <= 0 && config.rampDownFrames <= 0) return
-        val progress = sourceWordProgress(frames)
+        val progress = cachedWordProgress ?: sourceWordProgress(frames)
         val total = progress.last() - progress[start]
         val rampUp = min(config.rampUpFrames.coerceAtLeast(0).toDouble(), total / 2)
         val rampDown = min(config.rampDownFrames.coerceAtLeast(0).toDouble(), total / 2)

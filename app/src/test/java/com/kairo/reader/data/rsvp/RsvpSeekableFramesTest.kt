@@ -12,12 +12,16 @@ import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.rsvp.ComprehensionRsvpEngine
 import com.kairo.reader.core.rsvp.RsvpEngine
 import com.kairo.reader.core.rsvp.RsvpGenerationOptions
+import com.kairo.reader.core.rsvp.engine.applyPlaybackEffects
 import com.kairo.reader.data.token.TokenRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,6 +45,48 @@ class RsvpSeekableFramesTest {
     }
 
     @Test
+    fun alignedSeeksShareChapterDataButNeverChangeCachedTimings() = runTest {
+        val tokens = listOf("before", "mother-in-law", "reading", "reading", "after").map { Token(it, TokenType.WORD) }
+        val repository = repository(StandardTestDispatcher(testScheduler), tokens, RecordingEngine())
+        val book = BookId("timing")
+        val plain = RsvpConfig(enablePhraseChunking = false).withoutPlaybackEffects()
+        val base = repository.getSeekableFrames(book, 0, plain, 0)
+        val snapshot = base.frames.toList()
+        val start = 1
+        val aligned = repository.getSeekableFrames(book, 0, plain, start)
+        assertSame(base.frames, aligned.frames)
+        assertSame(base.frameIndexMap, aligned.frameIndexMap)
+        assertEquals(start, aligned.initialRampStartFrameIndex)
+
+        val timed = plain.copy(startDelayMs = 200, endDelayMs = 100, rampUpFrames = 3, rampDownFrames = 2)
+        for (config in listOf(timed, timed.copy(blinkMode = BlinkMode.SUBTLE))) {
+            val expected = snapshot.toMutableList().also { applyPlaybackEffects(it, config, aligned.initialRampStartFrameIndex) }
+            val loaded = repository.getSeekableFrames(book, 0, config, start)
+            assertEquals(expected, loaded.frames)
+            assertNotSame(base.frames, loaded.frames)
+            if (config.blinkMode == BlinkMode.OFF) {
+                assertSame(base.frameIndexMap, loaded.frameIndexMap)
+            } else {
+                assertTrue("Fixture must insert a blink", loaded.frames.any { it.isWordSeparation })
+                assertNotSame(base.frameIndexMap, loaded.frameIndexMap)
+            }
+            assertIndexMatchesRebuild(loaded)
+            assertEquals(snapshot, base.frames)
+        }
+    }
+
+    @Test
+    fun enablingBlinkWithoutInsertingAFrameKeepsChapterIndex() = runTest {
+        val repository = repository(StandardTestDispatcher(testScheduler), listOf(Token("alone", TokenType.WORD)), RecordingEngine())
+        val book = BookId("no-blink")
+        val plain = RsvpConfig().withoutPlaybackEffects()
+        val base = repository.getSeekableFrames(book, 0, plain)
+        val loaded = repository.getSeekableFrames(book, 0, plain.copy(blinkMode = BlinkMode.SUBTLE))
+        assertEquals(base.frames, loaded.frames)
+        assertSame(base.frameIndexMap, loaded.frameIndexMap)
+    }
+
+    @Test
     fun startingInsideAGroupedUnitPreservesEveryWordAndOnlyRebuildsThatUnit() = runTest {
         val tokens = List(100) {
             "They waited beside the quiet station while the morning train arrived ."
@@ -59,6 +105,8 @@ class RsvpSeekableFramesTest {
         assertEquals(tokens.filter { it.type == TokenType.WORD }.map { it.text }, words)
         val index = loaded.frameIndexMap.alignFrameIndex(start, frameCount = loaded.frames.size)
         assertEquals(start, loaded.frames[index].originalTokenIndex)
+        assertNotSame(full.frameIndexMap, loaded.frameIndexMap)
+        assertIndexMatchesRebuild(loaded)
         assertEquals(3, engine.generatedFrameCounts.size)
         assertTrue(engine.generatedFrameCounts.drop(1).all { it <= 3 })
     }
@@ -71,6 +119,20 @@ class RsvpSeekableFramesTest {
         val index = loaded.frameIndexMap.alignFrameIndex(1, RsvpResumeCursor.fromCharacterOffset(7), loaded.frames.size)
         assertEquals("in-", loaded.frames[index].tokens.single().text)
         assertEquals("before", loaded.frames.first().tokens.single().text)
+    }
+
+    private fun assertIndexMatchesRebuild(loaded: RsvpFrameSet) {
+        val reference = RsvpFrameIndexMap.from(loaded.frames)
+        assertArrayEquals(reference.sourceWordProgress, loaded.frameIndexMap.sourceWordProgress, 0.0)
+        val size = loaded.frames.size
+        for (frame in loaded.frames) {
+            for (cursor in listOf(-1, frame.resumeCursor, RsvpResumeCursor.fromCharacterOffset(2))) {
+                assertEquals(
+                    reference.alignFrameIndex(frame.originalTokenIndex, cursor, size),
+                    loaded.frameIndexMap.alignFrameIndex(frame.originalTokenIndex, cursor, size),
+                )
+            }
+        }
     }
 
     private fun repository(dispatcher: CoroutineDispatcher, tokens: List<Token>, engine: RsvpEngine): RsvpFrameRepositoryImpl =

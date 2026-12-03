@@ -70,7 +70,8 @@ private val releaseSigning = releaseSigningProperty(
 }
 
 private val releaseBuildRequested = gradle.startParameter.taskNames.any { taskName ->
-    taskName.substringAfterLast(':').contains("Release")
+    val name = taskName.substringAfterLast(':')
+    name.contains("Release", ignoreCase = true) && !name.contains("FdroidRelease", ignoreCase = true)
 }
 
 if (releaseBuildRequested && releaseSigning == null) {
@@ -112,6 +113,19 @@ android {
         }
     }
 
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            isDefault = true
+            signingConfig = signingConfigs.getByName("release")
+            buildConfigField("boolean", "HAS_IN_APP_UPDATES", "true")
+        }
+        create("fdroid") {
+            dimension = "distribution"
+            buildConfigField("boolean", "HAS_IN_APP_UPDATES", "false")
+        }
+    }
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -120,7 +134,6 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -150,6 +163,7 @@ android {
         // New library releases are maintenance advice, not a defect in the pinned build.
         // Keep them visible without forcing unplanned runtime upgrades to pass CI.
         informational += "GradleDependency"
+        informational += "NewerVersionAvailable"
         warningsAsErrors = true
         error += "AutoboxingStateCreation"
         abortOnError = true
@@ -162,26 +176,33 @@ kotlin {
     }
 }
 
-val validateChangelog by tasks.registering(JavaExec::class) {
-    group = "verification"
-    description = "Requires published changelog notes for the Android release version"
+fun registerChangelogValidation(flavor: String) {
+    val validation = tasks.register<JavaExec>("validate${flavor}Changelog") {
+        group = "verification"
+        description = "Requires published changelog notes for the $flavor release version"
 
-    // Reuse compiled Kotlin and resources instead of parsing ReleaseNotes.kt as text.
-    // A plain provider avoids depending on execution of the entire debug test suite.
-    val debugUnitTest = provider { tasks.named<Test>("testDebugUnitTest").get() }
-    dependsOn("compileDebugUnitTestKotlin")
-    classpath = files(
-        debugUnitTest.map { it.testClassesDirs },
-        debugUnitTest.map { it.classpath }
-    )
-    mainClass.set("com.kairo.reader.ui.updates.ReleaseNotesValidationKt")
-    // Use release metadata, without the debug variant's versionNameSuffix.
-    args(requireNotNull(android.defaultConfig.versionName), requireNotNull(android.defaultConfig.versionCode).toString())
+        // Use this distribution's test classpath so F-Droid never resolves Play Core.
+        val debugUnitTest = provider { tasks.named<Test>("test${flavor}DebugUnitTest").get() }
+        dependsOn("compile${flavor}DebugUnitTestKotlin")
+        classpath = files(
+            debugUnitTest.map { it.testClassesDirs },
+            debugUnitTest.map { it.classpath }
+        )
+        mainClass.set("com.kairo.reader.ui.updates.ReleaseNotesValidationKt")
+        args(requireNotNull(android.defaultConfig.versionName), requireNotNull(android.defaultConfig.versionCode).toString())
+    }
+    tasks.matching { it.name == "pre${flavor}ReleaseBuild" }.configureEach {
+        dependsOn(validation)
+    }
 }
 
-// Covers APKs, bundles, and aggregate builds without inspecting command-line task names.
-tasks.matching { it.name == "preReleaseBuild" }.configureEach {
-    dependsOn(validateChangelog)
+registerChangelogValidation("Play")
+registerChangelogValidation("Fdroid")
+
+tasks.register("validateChangelog") {
+    group = "verification"
+    description = "Validates release notes for both distributions"
+    dependsOn("validatePlayChangelog", "validateFdroidChangelog")
 }
 
 detekt {
@@ -230,8 +251,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.coil.compose)
     implementation(libs.jsoup)
-    implementation(libs.play.app.update)
-    implementation(libs.play.app.update.ktx)
+    add("playImplementation", libs.play.app.update)
+    add("playImplementation", libs.play.app.update.ktx)
     implementation(libs.pdfbox.android) {
         // Kairo rejects encrypted PDFs; public-key cryptography providers are unnecessary here.
         exclude(group = "org.bouncycastle")

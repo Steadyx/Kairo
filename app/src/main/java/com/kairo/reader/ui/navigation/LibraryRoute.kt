@@ -20,7 +20,6 @@ import com.kairo.reader.core.model.UserPreferences
 import com.kairo.reader.core.model.withEdit
 import com.kairo.reader.data.books.TextImportRequest
 import com.kairo.reader.data.search.LibrarySearchController
-import com.kairo.reader.data.sessions.buildReadingMomentum
 import com.kairo.reader.ui.export.NoteExportSheet
 import com.kairo.reader.ui.export.NoteExportUiBindings
 import com.kairo.reader.ui.library.ImportUiState
@@ -63,17 +62,6 @@ internal fun LibraryRoute(input: LibraryRouteInput) =
         val annotations by container.savedAnnotationRepository.observeAnnotations().collectAsState(
             initial = emptyList(),
         )
-        val sessions by container.readingSessionRepository.observeSessions().collectAsState(
-            initial = emptyList(),
-        )
-        val currentLocalDayKey = rememberCurrentLocalDayKey()
-        val momentum =
-            remember(sessions, currentLocalDayKey, prefs.momentumResetCutoffAt) {
-                buildReadingMomentum(
-                    sessions = sessions,
-                    resetCutoffAt = prefs.momentumResetCutoffAt,
-                )
-            }
         val searchController = remember(container.searchRepository, coroutineScope) {
             LibrarySearchController(container.searchRepository, coroutineScope)
         }
@@ -157,7 +145,12 @@ internal fun LibraryRoute(input: LibraryRouteInput) =
             books = books,
             bookmarks = bookmarks,
             annotations = annotations,
-            momentum = momentum,
+            momentum = {
+                val sessions = remember(container.readingSessionRepository) {
+                    container.readingSessionRepository.observeSessions()
+                }
+                rememberLibraryMomentum(sessions, prefs.momentumResetCutoffAt, dispatcherProvider.default)
+            },
             weeklyGoalMinutes = prefs.weeklyReadingGoalMinutes,
             searchState = searchState,
             bookProgress = bookProgress,
