@@ -153,7 +153,10 @@ The `fdroid` flavour excludes Play Core and hides the in-app update controls;
 updates are handled by the distribution client. It does not use the Play upload
 keystore. Both release flavours use `com.kairo.reader`, so they cannot coexist
 on one device. If signed with different certificates, Android will not install
-one over the other; back up app data before switching distributions.
+one over the other. Switching requires uninstalling the existing app, which
+removes Kairo’s local library, reading progress, annotations, and settings.
+Kairo does not currently support a full production backup and restore. Stay on
+your current distribution if you want to keep that data.
 
 This only prepares the build variant; submission and packaging metadata for the
 F-Droid catalogue are separate.
