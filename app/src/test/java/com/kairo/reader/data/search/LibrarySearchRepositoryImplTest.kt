@@ -339,7 +339,8 @@ private class FakeSearchDao(
             .asSequence()
             .filter { it.chapterIndex > afterChapterIndex }
             .filter { chapter ->
-                asciiNeedle == null || chapter.plainText.any { it.code > 127 || it == '\u0000' } ||
+                asciiNeedle == null ||
+                    chapter.plainText.any { it.code > 127 || it == '\u0000' } ||
                     chapter.plainText.lowercase().contains(asciiNeedle)
             }
             .sortedBy { it.chapterIndex }
