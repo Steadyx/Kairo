@@ -131,6 +131,105 @@ class ReaderViewModelConcurrencyTest {
     }
 
     @Test
+    fun staleCountsWaitForTheRequestedChapterAndYieldToNavigation() = runTest(testDispatcher) {
+        val chapters = List(6) { index ->
+            textChapter(index, "Chapter $index").copy(wordCount = 1, isLinear = index != 4)
+        }
+        val book = Book(BookId("legacy"), "Book", emptyList(), chapters = chapters, languageTag = "zh")
+        val defaultTokens = FakeTokenRepository()
+        val repairs = mutableListOf<Int>()
+        val openChapter = CompletableDeferred<Unit>()
+        val firstRepair = CompletableDeferred<Unit>()
+        val navigate = CompletableDeferred<Unit>()
+        val tokens = object : TokenRepository by defaultTokens {
+            override suspend fun getTokens(bookId: BookId, chapterIndex: Int, chapter: Chapter?): List<Token> {
+                if (chapter == null) {
+                    repairs += chapterIndex
+                    if (chapterIndex == 0) firstRepair.await()
+                    if (chapterIndex == 1) error("unreadable chapter")
+                } else if (chapterIndex == 5) {
+                    openChapter.await()
+                } else if (chapterIndex == 2) {
+                    navigate.await()
+                }
+                return defaultTokens.getTokens(bookId, chapterIndex, chapter)
+            }
+        }
+        val provider = object : DispatcherProvider {
+            override val default = testDispatcher
+            override val io = testDispatcher
+        }
+        val viewModel = ReaderViewModel(FakeBookRepository(book, chapters), tokens, provider)
+
+        viewModel.loadBook(book, initialChapterIndex = 5)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isLoading)
+        assertEquals(5, viewModel.uiState.value.bookTotalWords)
+        assertTrue(repairs.isEmpty())
+
+        openChapter.complete(Unit)
+        runCurrent()
+        assertNotNull(viewModel.uiState.value.chapterData)
+        assertEquals(5, viewModel.uiState.value.chapterIndex)
+        assertEquals(listOf(0), repairs)
+
+        viewModel.loadChapter(2)
+        firstRepair.complete(Unit)
+        runCurrent()
+        assertTrue(viewModel.uiState.value.isLoading)
+        assertEquals(listOf(0), repairs)
+        navigate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.uiState.value.chapterIndex)
+        assertNotNull(viewModel.uiState.value.chapterData)
+        assertEquals(listOf(2, 1, 2, 2, 0, 2), viewModel.uiState.value.bookWordCounts)
+        assertEquals(9, viewModel.uiState.value.bookTotalWords)
+        assertFalse(4 in repairs)
+    }
+
+    @Test
+    fun replacingSessionOfSameBookCancelsRepairBeforeTheNextChapter() = runTest(testDispatcher) {
+        val chapters = List(4) { textChapter(it, "Chapter $it").copy(wordCount = 0) }
+        val book = Book(BookId("same"), "Book", emptyList(), chapters = chapters)
+        val defaultTokens = FakeTokenRepository()
+        val repairs = mutableListOf<Int>()
+        val blocked = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        val tokens = object : TokenRepository by defaultTokens {
+            override suspend fun getTokens(bookId: BookId, chapterIndex: Int, chapter: Chapter?): List<Token> {
+                if (chapter == null) {
+                    repairs += chapterIndex
+                    try {
+                        blocked.await()
+                    } finally {
+                        stopped.complete(Unit)
+                    }
+                }
+                return defaultTokens.getTokens(bookId, chapterIndex, chapter)
+            }
+        }
+        val provider = object : DispatcherProvider {
+            override val default = testDispatcher
+            override val io = testDispatcher
+        }
+        val viewModel = ReaderViewModel(FakeBookRepository(book, chapters), tokens, provider)
+        viewModel.loadBook(book, initialChapterIndex = 3)
+        runCurrent()
+        assertEquals(listOf(0), repairs)
+
+        val reopened = book.copy(chapters = chapters.map { it.copy(wordCount = 3, wordCountVersion = 1) })
+        viewModel.loadBook(reopened, initialChapterIndex = 3)
+        runCurrent()
+        assertTrue(stopped.isCompleted)
+        blocked.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(0), repairs)
+        assertEquals(listOf(3, 3, 3, 3), viewModel.uiState.value.bookWordCounts)
+        assertEquals(12, viewModel.uiState.value.bookTotalWords)
+    }
+
+    @Test
     fun loadAndPreload_doNotCrash() = runTest(testDispatcher) {
         val chapters =
             listOf(

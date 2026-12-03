@@ -35,6 +35,13 @@ internal fun findSearchMatchOffsets(
     return offsets
 }
 
+// Equivalent to codePointCount(0, end) - codePointCount(0, start) without scanning
+// the prefix twice. MAX_QUERY_LENGTH can truncate a query between surrogate units.
+internal fun String.codePointAdvance(start: Int, end: Int): Int {
+    val splitPair = start in 1 until end && Character.isSurrogatePair(this[start - 1], this[start])
+    return codePointCount(start, end) - if (splitPair) 1 else 0
+}
+
 internal fun buildSearchSnippet(
     text: String,
     matchOffset: Int,
@@ -47,15 +54,19 @@ internal fun buildSearchSnippet(
             .coerceAtMost(text.length.toLong())
             .toInt()
     val boundedContextCharacters = contextCharacters.coerceAtLeast(0)
+    // At most two UTF-16 units per code point: looking farther cannot affect the snippet.
+    val maxContextUnits = boundedContextCharacters.toLong() * Character.charCount(Character.MAX_CODE_POINT)
+    val windowStart = (boundedMatchOffset - maxContextUnits).coerceAtLeast(0).toInt()
+    val windowEnd = (boundedMatchEnd + maxContextUnits).coerceAtMost(text.length.toLong()).toInt()
     val start =
         text.offsetByCodePoints(
             boundedMatchOffset,
-            -minOf(boundedContextCharacters, text.codePointCount(0, boundedMatchOffset)),
+            -minOf(boundedContextCharacters, text.codePointCount(windowStart, boundedMatchOffset)),
         )
     val end =
         text.offsetByCodePoints(
             boundedMatchEnd,
-            minOf(boundedContextCharacters, text.codePointCount(boundedMatchEnd, text.length)),
+            minOf(boundedContextCharacters, text.codePointCount(boundedMatchEnd, windowEnd)),
         )
     val body = text.substring(start, end).replace(Regex("\\s+"), " ").trim()
     return buildString {

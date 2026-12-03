@@ -183,7 +183,8 @@ class LibrarySearchRepositoryImplTest {
 
             assertEquals(35, result.chapterIndex)
             assertEquals(1, searchDao.passageBookQueryCount)
-            assertEquals(5, searchDao.passageChapterPageCallCount)
+            assertEquals(1, searchDao.passageChapterPageCallCount)
+            assertEquals(listOf("book" to 35), searchDao.bodyReads)
         }
 
     @Test
@@ -223,8 +224,8 @@ class LibrarySearchRepositoryImplTest {
                 )
             val repository = repository(searchDao, FakeSavedAnnotationDao())
 
-            val first = repository.searchUpdates("needle", resultPage = 0).toList().last()
-            val second = repository.searchUpdates("needle", resultPage = 1).toList().last()
+            val first = repository.searchUpdates("needle").toList().last()
+            val second = repository.searchUpdates("needle", cursor = requireNotNull(first.nextCursor)).toList().last()
 
             assertEquals(60, first.results.size)
             assertTrue(first.hasMoreResults)
@@ -243,12 +244,48 @@ class LibrarySearchRepositoryImplTest {
         val repository = repository(FakeSearchDao(bookSearch = { books }), FakeSavedAnnotationDao { saved })
 
         val first = repository.searchUpdates("needle").toList().last()
-        val second = repository.searchUpdates("needle", resultPage = 1).toList().last()
+        val second = repository.searchUpdates("needle", cursor = requireNotNull(first.nextCursor)).toList().last()
 
         assertEquals(40, first.results.size)
         assertTrue(first.hasMoreResults)
         assertEquals(setOf("book:book-20", "saved:saved-20"), second.results.map { it.id }.toSet())
         assertFalse(second.hasMoreResults)
+    }
+
+    @Test
+    fun continuationNeverHydratesPreviouslyCompletedBooksOrChapters() = runTest {
+        val searchDao = FakeSearchDao(
+            passageBooks = listOf(passageBook("a", "A"), passageBook("b", "B")),
+            passagesByBook = mapOf(
+                "a" to listOf(passageChapter(0, "needle ".repeat(58))),
+                "b" to listOf(passageChapter(0, "needle needle"), passageChapter(1, "😀 needle")),
+            ),
+        )
+        val repo = repository(searchDao, FakeSavedAnnotationDao())
+        val first = repo.searchUpdates("needle").toList().last()
+        val boundary = requireNotNull(first.nextCursor)
+        assertEquals(60, first.results.size)
+        assertEquals(3, boundary.passage?.utf16Offset)
+        searchDao.bodyReads.clear()
+        val next = repo.searchUpdates("needle", cursor = boundary).toList().last()
+        assertEquals(listOf("b" to 1), searchDao.bodyReads)
+        assertEquals(1, searchDao.passageBookQueryCount)
+        assertEquals(2, next.results.single().matchStartCodePointOffset)
+        assertFalse(next.hasMoreResults)
+    }
+
+    @Test
+    fun continuingTitlePagesDoesNotRepeatAnExhaustedPassageScan() = runTest {
+        val dao = FakeSearchDao(
+            bookSearch = { List(21) { book().copy(id = it.toString()) } },
+            passageBooks = listOf(passageBook()),
+            passagesByBook = mapOf("book" to listOf(passageChapter())),
+        )
+        val repo = repository(dao, FakeSavedAnnotationDao())
+        val first = repo.searchUpdates("needle").toList().last()
+        repo.searchUpdates("needle", cursor = requireNotNull(first.nextCursor)).toList()
+        assertEquals(1, dao.passageBookQueryCount)
+        assertEquals(1, dao.bodyReads.size)
     }
 
     private fun repository(
@@ -274,6 +311,7 @@ private class FakeSearchDao(
     var passageChapterPageCallCount = 0
         private set
     val requestedBookFilters = mutableListOf<String?>()
+    val bodyReads = mutableListOf<Pair<String, Int>>()
 
     override suspend fun searchPassageBooks(bookId: String?): List<SearchPassageBookEntity> {
         passageBookQueryCount += 1
@@ -292,6 +330,7 @@ private class FakeSearchDao(
         bookId: String,
         afterChapterIndex: Int,
         pageSize: Int,
+        asciiNeedle: String?,
     ): List<SearchPassageChapterPageEntity> {
         passageChapterPageCallCount += 1
         beforePassageChapterPage()
@@ -299,6 +338,10 @@ private class FakeSearchDao(
             .orEmpty()
             .asSequence()
             .filter { it.chapterIndex > afterChapterIndex }
+            .filter { chapter ->
+                asciiNeedle == null || chapter.plainText.any { it.code > 127 || it == '\u0000' } ||
+                    chapter.plainText.lowercase().contains(asciiNeedle)
+            }
             .sortedBy { it.chapterIndex }
             .take(pageSize)
             .toList()
@@ -318,6 +361,7 @@ private class FakeSearchDao(
         offset: Int,
         byteCount: Int,
     ): com.kairo.reader.data.local.ChapterTextChunk? {
+        bodyReads += bookId to chapterIndex
         val bytes = passagesByBook[bookId]?.firstOrNull { it.chapterIndex == chapterIndex }
             ?.plainText?.toByteArray() ?: return null
         val start = (offset - 1).coerceAtMost(bytes.size)
