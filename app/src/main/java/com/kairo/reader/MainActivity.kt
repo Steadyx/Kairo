@@ -30,9 +30,10 @@ import com.kairo.reader.ui.LocalDispatcherProvider
 import com.kairo.reader.ui.focus.SystemBarsStyleSideEffect
 import com.kairo.reader.ui.navigation.KairoNavHost
 import com.kairo.reader.ui.theme.KairoTheme
+import com.kairo.reader.ui.updates.InAppUpdateCoordinator
 import com.kairo.reader.ui.updates.InAppUpdatePrompt
 import com.kairo.reader.ui.updates.InAppUpdateUiBindings
-import com.kairo.reader.ui.updates.PlayInAppUpdateCoordinator
+import com.kairo.reader.ui.updates.createInAppUpdateCoordinator
 
 @Composable
 private fun rememberSystemDefaultPreferences(): UserPreferences {
@@ -54,14 +55,12 @@ class MainActivity : AppCompatActivity() {
     private val pendingSharedArticleUrlState = mutableStateOf<String?>(null)
     private val pendingSharedTextState = mutableStateOf<SharedTextImport?>(null)
     private val inAppUpdatePromptState = mutableStateOf<InAppUpdatePrompt?>(null)
-    private lateinit var inAppUpdateCoordinator: PlayInAppUpdateCoordinator
+    private var inAppUpdateCoordinator: InAppUpdateCoordinator? = null
     private val inAppUpdateFlowLauncher =
         registerForActivityResult(
             ActivityResultContracts.StartIntentSenderForResult()
         ) { result ->
-            if (::inAppUpdateCoordinator.isInitialized) {
-                inAppUpdateCoordinator.onUpdateFlowResult(result.resultCode)
-            }
+            inAppUpdateCoordinator?.onUpdateFlowResult(result.resultCode)
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,11 +70,11 @@ class MainActivity : AppCompatActivity() {
 
         val container = application as KairoApplication
         inAppUpdateCoordinator =
-            PlayInAppUpdateCoordinator(
+            createInAppUpdateCoordinator(
                 activity = this,
                 onPromptChanged = { prompt -> inAppUpdatePromptState.value = prompt },
             )
-        inAppUpdateCoordinator.start(inAppUpdateFlowLauncher)
+        inAppUpdateCoordinator?.start(inAppUpdateFlowLauncher)
 
         setContent {
             val fallbackPrefs = rememberSystemDefaultPreferences()
@@ -124,9 +123,9 @@ class MainActivity : AppCompatActivity() {
                                 inAppUpdateUi =
                                 InAppUpdateUiBindings(
                                     prompt = inAppUpdatePromptState.value,
-                                    onAction = inAppUpdateCoordinator::perform,
-                                    onDismiss = inAppUpdateCoordinator::dismiss,
-                                    onCheckForUpdates = inAppUpdateCoordinator::checkForUpdates,
+                                    onAction = { action -> inAppUpdateCoordinator?.perform(action) },
+                                    onDismiss = { prompt -> inAppUpdateCoordinator?.dismiss(prompt) },
+                                    onCheckForUpdates = { onResult -> inAppUpdateCoordinator?.checkForUpdates(onResult) },
                                 ),
                             )
                         }
@@ -138,15 +137,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (::inAppUpdateCoordinator.isInitialized) {
-            inAppUpdateCoordinator.refreshUpdateState()
-        }
+        inAppUpdateCoordinator?.refreshUpdateState()
     }
 
     override fun onDestroy() {
-        if (::inAppUpdateCoordinator.isInitialized) {
-            inAppUpdateCoordinator.stop()
-        }
+        inAppUpdateCoordinator?.stop()
         super.onDestroy()
     }
 

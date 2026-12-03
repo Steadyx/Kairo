@@ -2,6 +2,7 @@ package com.kairo.reader.ui.settings
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
+import com.kairo.reader.BuildConfig
 import com.kairo.reader.R
 import java.text.Normalizer
 import java.util.Locale
@@ -47,8 +48,11 @@ internal data class SettingsSearchDocument(
     val searchableText = normalizeSettingsQuery(listOfNotNull(title, description, location, requirement, keywords).joinToString(" "))
 }
 
+internal fun availableSettingsSearchEntries(): List<SettingsSearchEntry> =
+    settingsSearchEntries.filter { BuildConfig.HAS_IN_APP_UPDATES || it.page != SettingsSearchPage.UPDATES }
+
 internal fun buildSettingsSearchIndex(resources: Resources): List<SettingsSearchDocument> =
-    settingsSearchEntries.map { entry ->
+    availableSettingsSearchEntries().map { entry ->
         val location = listOfNotNull(
             resources.getString(entry.page.titleRes),
             R.string.settings_advanced_title.takeIf { entry.advanced }?.let(resources::getString),
