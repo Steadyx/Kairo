@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -25,6 +26,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -158,11 +160,12 @@ private fun ThemeColorSlider(
         Text(title, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(0.3f))
         Box(Modifier.weight(0.55f), contentAlignment = Alignment.Center) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(8.dp).background(Brush.horizontalGradient(colors), CircleShape))
+            val sliderState = remember(maximum) { SliderState(value, valueRange = 0f..maximum) }
+            sliderState.value = value
             Slider(
-                value,
+                state = sliderState,
                 onValueChange = onChange,
                 onValueChangeFinished = onFinished,
-                valueRange = 0f..maximum,
                 colors = SliderDefaults.colors(activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent),
                 modifier = Modifier.semantics { contentDescription = title },
             )

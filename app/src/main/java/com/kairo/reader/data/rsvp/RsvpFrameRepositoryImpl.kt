@@ -193,7 +193,7 @@ class RsvpFrameRepositoryImpl(
         scope.launch {
             val cached = synchronized(cacheLock) { cache.containsKey(key) }
             if (cached) return@launch
-            runCatching {
+            val _ = runCatching {
                 ensureFramesAsync(
                     key,
                     bookId,
