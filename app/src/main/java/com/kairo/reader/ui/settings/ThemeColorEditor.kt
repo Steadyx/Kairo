@@ -160,7 +160,7 @@ private fun ThemeColorSlider(
         Text(title, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(0.3f))
         Box(Modifier.weight(0.55f), contentAlignment = Alignment.Center) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(8.dp).background(Brush.horizontalGradient(colors), CircleShape))
-            val sliderState = remember(maximum) { SliderState(value, valueRange = 0f..maximum) }
+            val sliderState = remember(maximum) { SliderState(value, 0, 0f..maximum) }
             sliderState.value = value
             Slider(
                 state = sliderState,
