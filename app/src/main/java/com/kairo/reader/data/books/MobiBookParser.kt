@@ -83,7 +83,7 @@ class MobiBookParser(private val dispatcherProvider: DispatcherProvider,) : Book
         context: Context,
         uri: Uri,
     ): Long {
-        val _ = runCatching {
+        runCatching {
             context.contentResolver.query(
                 uri,
                 arrayOf(OpenableColumns.SIZE),
@@ -96,12 +96,12 @@ class MobiBookParser(private val dispatcherProvider: DispatcherProvider,) : Book
                     return cursor.getLong(index)
                 }
             }
-        }
-        val _ = runCatching {
+        }.fold(onSuccess = {}, onFailure = {})
+        runCatching {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
                 return descriptor.statSize
             }
-        }
+        }.fold(onSuccess = {}, onFailure = {})
         return -1L
     }
 

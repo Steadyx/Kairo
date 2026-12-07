@@ -98,9 +98,9 @@ class LibraryRepositoryImpl(
 
     private fun deleteBookAssets(bookId: String) {
         BookImportFormats.assetRootNames.forEach { rootName ->
-            val _ = runCatching {
+            runCatching {
                 File(appContext.filesDir, "$rootName/$bookId").deleteRecursively()
-            }
+            }.fold(onSuccess = {}, onFailure = {})
         }
     }
 }

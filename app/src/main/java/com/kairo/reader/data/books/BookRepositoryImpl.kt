@@ -437,9 +437,9 @@ class BookRepositoryImpl(
                 }
             if (ImportFingerprint.contentFingerprint(candidateBook) == contentFingerprint) {
                 sourceFingerprint?.let { fingerprint ->
-                    val _ = runCatching {
+                    runCatching {
                         bookDao.setImportFingerprintIfEmpty(candidate.id, fingerprint)
-                    }
+                    }.fold(onSuccess = {}, onFailure = {})
                 }
                 return candidateBook
             }
@@ -496,9 +496,9 @@ class BookRepositoryImpl(
 
     private fun deleteBookAssets(bookId: String) {
         BookImportFormats.assetRootNames.forEach { rootName ->
-            val _ = runCatching {
+            runCatching {
                 File(appContext.filesDir, "$rootName/$bookId").deleteRecursively()
-            }
+            }.fold(onSuccess = {}, onFailure = {})
         }
     }
 

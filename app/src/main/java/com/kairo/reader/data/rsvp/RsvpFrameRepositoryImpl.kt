@@ -193,7 +193,7 @@ class RsvpFrameRepositoryImpl(
         scope.launch {
             val cached = synchronized(cacheLock) { cache.containsKey(key) }
             if (cached) return@launch
-            val _ = runCatching {
+            runCatching {
                 ensureFramesAsync(
                     key,
                     bookId,
@@ -202,7 +202,7 @@ class RsvpFrameRepositoryImpl(
                     chapterStartIndex,
                     options,
                 )
-            }
+            }.fold(onSuccess = {}, onFailure = {})
         }
     }
 

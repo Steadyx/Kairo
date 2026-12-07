@@ -7,7 +7,7 @@ internal object EpubLogger {
         tag: String,
         message: String,
     ) {
-        val _ = runCatching { Log.i(tag, message) }
+        runCatching { Log.i(tag, message) }.fold(onSuccess = {}, onFailure = {})
     }
 
     fun warn(
@@ -15,12 +15,12 @@ internal object EpubLogger {
         message: String,
         error: Throwable? = null,
     ) {
-        val _ = runCatching {
+        runCatching {
             if (error != null) {
                 Log.w(tag, message, error)
             } else {
                 Log.w(tag, message)
             }
-        }
+        }.fold(onSuccess = {}, onFailure = {})
     }
 }
