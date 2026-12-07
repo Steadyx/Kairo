@@ -2,6 +2,7 @@
 agp = "9.4.1"
 kotlin = "2.5.0"
 compileSdk = "37"
+compileSdkMinor = "1"
 targetSdk = "37"
 minSdk = "24"
 coroutines = "1.11.0"
