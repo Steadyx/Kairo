@@ -1,21 +1,21 @@
 [versions]
 agp = "9.4.1"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 compileSdk = "37"
 targetSdk = "37"
 minSdk = "24"
 coroutines = "1.11.0"
-composeBom = "2026.08.01"
-material3Expressive = "1.5.0-alpha27"
+composeBom = "2026.12.00"
+material3Expressive = "1.5.0"
 activityCompose = "1.13.0"
-navigationCompose = "2.10.0"
-lifecycle = "2.11.0"
-room = "2.8.4"
-datastore = "1.2.1"
+navigationCompose = "2.10.2"
+lifecycle = "2.11.1"
+room = "2.8.5"
+datastore = "1.3.0"
 coil = "3.6.3"
 jsoup = "1.24.1"
 pdfboxAndroid = "2.0.27.0"
-coreKtx = "1.19.0"
+coreKtx = "1.19.1"
 junit = "4.13.2"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
@@ -23,7 +23,7 @@ appcompat = "1.8.0"
 material = "1.14.0"
 detekt = "1.23.8"
 ktlint = "14.2.0"
-ksp = "2.3.11"
+ksp = "2.3.15"
 playAppUpdate = "2.1.0"
 json = "20260814"
 
@@ -34,7 +34,7 @@ androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "j
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
-androidx-compose-bom = { group = "androidx.compose", name = "compose-bom-alpha", version.ref = "composeBom" }
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
