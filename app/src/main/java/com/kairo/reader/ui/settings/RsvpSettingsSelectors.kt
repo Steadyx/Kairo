@@ -4,8 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +26,21 @@ import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.model.RsvpContextAssistMode
 
 private const val MAX_STANDARD_WORDS_AT_ONCE = 3
+
+@Composable
+internal fun RsvpChoiceChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        leadingIcon = if (selected) {
+            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+        } else {
+            null
+        },
+        modifier = Modifier.semantics { role = Role.RadioButton },
+    )
+}
 
 @Composable
 internal fun BlinkModeSelector(
@@ -44,12 +64,12 @@ internal fun RsvpWordsAtOnceSelector(
     val savedLimit = config.maxWordsPerUnit.coerceAtLeast(1)
     val selected = if (config.enablePhraseChunking) savedLimit else 1
     Column(Modifier.settingsSearchTarget(title), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(title, style = MaterialTheme.typography.titleMedium)
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Keep an imported profile's word limit available alongside the standard choices.
             val choices = (1..MAX_STANDARD_WORDS_AT_ONCE).toSet() + savedLimit
             for (words in choices) {
-                FilterChip(
+                RsvpChoiceChip(
                     selected = selected == words,
                     onClick = { if (selected != words) onConfigChange { it.withWordsAtOnce(words) } },
                     label = {
@@ -61,7 +81,6 @@ internal fun RsvpWordsAtOnceSelector(
                             },
                         )
                     },
-                    modifier = Modifier.semantics { role = Role.RadioButton },
                 )
             }
         }
@@ -80,16 +99,16 @@ internal fun ContextAssistModeSelector(
         Text(
             stringResource(R.string.rsvp_context_assist_title),
             modifier = Modifier.settingsSearchTarget(stringResource(R.string.rsvp_context_assist_title)),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.titleMedium,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 RsvpContextAssistMode.OFF,
                 RsvpContextAssistMode.PREVIOUS_WORDS,
                 RsvpContextAssistMode.SENTENCE_TICKER,
                 RsvpContextAssistMode.FULL_CLAUSE,
             ).forEach { mode ->
-                FilterChip(
+                RsvpChoiceChip(
                     selected = selected == mode,
                     onClick = { onSelect(mode) },
                     label = { Text(stringResource(contextAssistModeLabelRes(mode))) },

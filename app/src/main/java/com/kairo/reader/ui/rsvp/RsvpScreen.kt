@@ -196,6 +196,7 @@ private fun rememberRsvpRuntimeState(
     var savedTokenIndex by rememberSaveable(sessionKey) { mutableIntStateOf(startIndex) }
     var savedResumeCursor by rememberSaveable(sessionKey) { mutableIntStateOf(startResumeCursor) }
     var savedIsPlaying by rememberSaveable(sessionKey) { mutableStateOf(initialIsPlaying) }
+    val controlsState = rememberSaveable(sessionKey) { mutableStateOf(false) }
     var savedCompleted by rememberSaveable(sessionKey) { mutableStateOf(false) }
     var savedTempoMsPerWord by rememberSaveable(sessionKey) {
         mutableLongStateOf(launchTempoMsPerWord ?: profile.config.tempoMsPerWord)
@@ -225,6 +226,7 @@ private fun rememberRsvpRuntimeState(
     val state =
         remember(sessionKey) {
             RsvpRuntimeState(
+                controlsState = controlsState,
                 onPlaybackStateChanged = { isPlaying, completed ->
                     savedIsPlaying = isPlaying
                     savedCompleted = completed

@@ -70,10 +70,10 @@ internal fun LibraryBooksContent(
                     CompactLibraryImportActions(isImporting, actions, tutorialTargets)
                 }
             } else {
-                LibraryImportSources(isImporting, actions)
+                LibraryImportSources(isImporting, actions, showHints = books.isEmpty())
             }
         }
-        if (!compactLandscape) {
+        if (!compactLandscape && books.isNotEmpty()) {
             item(key = "book-filters", span = { GridItemSpan(maxLineSpan) }) {
                 LibraryBookFilters(filter, onFilterChange)
             }
@@ -161,41 +161,42 @@ private fun CompactLibraryImportActions(
 private fun LibraryImportSources(
     isImporting: Boolean,
     actions: LibraryTabContentActions,
+    showHints: Boolean,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = stringResource(R.string.library_add_content_title),
-            style = MaterialTheme.typography.titleMediumEmphasized,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Row(
+        if (showHints) {
+            Text(stringResource(R.string.library_add_content_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.library_subtitle), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ImportSourceCard(
+            ImportSourceAction(
                 icon = Icons.Default.Book,
                 label = stringResource(R.string.library_source_book),
                 supportingText = stringResource(R.string.library_source_book_hint),
                 onClick = actions.onLaunchBookImport,
                 enabled = !isImporting,
-                prominent = true,
-                modifier = Modifier.weight(1f),
+                prominent = showHints,
+                showHint = showHints,
             )
-            ImportSourceCard(
+            ImportSourceAction(
                 icon = Icons.Default.Link,
                 label = stringResource(R.string.library_source_link),
                 supportingText = stringResource(R.string.library_source_link_hint),
                 onClick = actions.onShowReadLinkDialog,
                 enabled = !isImporting,
-                modifier = Modifier.weight(1f),
+                showHint = showHints,
             )
-            ImportSourceCard(
+            ImportSourceAction(
                 icon = Icons.AutoMirrored.Filled.TextSnippet,
                 label = stringResource(R.string.library_source_text),
                 supportingText = stringResource(R.string.library_source_text_hint),
                 onClick = actions.onShowAddTextDialog,
                 enabled = !isImporting,
-                modifier = Modifier.weight(1f),
+                showHint = showHints,
             )
         }
     }

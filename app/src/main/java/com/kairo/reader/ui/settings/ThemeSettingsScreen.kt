@@ -69,7 +69,6 @@ fun ThemeSettingsScreen(
     SettingsScaffold(
         title = stringResource(R.string.theme_settings_title),
         onBack = back,
-        compactHeader = true,
         maxContentWidth = 1040.dp
     ) { modifier ->
         Column(modifier.fillMaxSize()) {
