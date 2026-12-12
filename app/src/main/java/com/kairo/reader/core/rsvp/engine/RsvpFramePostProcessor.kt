@@ -99,8 +99,7 @@ private fun splitFrameForBlink(
     }
 }
 
-private fun List<Token>.singleWordOrNull(): Token? =
-    filter { it.type == TokenType.WORD }.singleOrNull()
+private fun List<Token>.singleWordOrNull(): Token? = singleOrNull { it.type == TokenType.WORD }
 
 internal fun blinkPunctuationFactor(tokens: List<Token>): Double {
     val hasMidPause =

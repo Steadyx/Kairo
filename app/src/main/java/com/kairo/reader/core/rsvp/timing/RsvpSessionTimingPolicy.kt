@@ -42,7 +42,7 @@ internal object RsvpSessionTimingPolicy {
         val total = progress.last() - progress[start]
         val rampUp = min(config.rampUpFrames.coerceAtLeast(0).toDouble(), total / 2)
         val rampDown = min(config.rampDownFrames.coerceAtLeast(0).toDouble(), total / 2)
-        for (index in start until frames.size) {
+        fun applyRamp(index: Int) {
             val opening = descendingRampWeight(progress[index] - progress[start], progress[index + 1] - progress[start], rampUp)
             val closing = descendingRampWeight(
                 progress.last() - progress[index + 1],
@@ -53,6 +53,16 @@ internal object RsvpSessionTimingPolicy {
             if (multiplier > 1.0) {
                 frames[index] = frames[index].copy(durationMs = (frames[index].durationMs * multiplier).toLong())
             }
+        }
+        // A short phrase can span both ramps. Apply its combined weight only once.
+        var index = start
+        while (index < frames.size && progress[index] - progress[start] < rampUp) {
+            applyRamp(index)
+            index++
+        }
+        for (end in frames.lastIndex downTo index) {
+            if (progress.last() - progress[end + 1] >= rampDown) break
+            applyRamp(end)
         }
     }
 

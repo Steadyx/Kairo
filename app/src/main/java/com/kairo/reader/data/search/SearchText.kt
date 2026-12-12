@@ -4,11 +4,17 @@ import com.kairo.reader.core.model.LibrarySearchResult
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.text.TokenTextPositionResolver
 
+internal fun String.limitSearchQuery(): String {
+    val capped = take(LibrarySearchConstraints.MAX_QUERY_LENGTH)
+    return if (capped.lastOrNull()?.isHighSurrogate() == true) capped.dropLast(1) else capped
+}
+
 fun normalizeLibrarySearchQuery(query: String): String =
     query
         .take(LibrarySearchConstraints.MAX_RAW_QUERY_LENGTH)
-        .trim()
-        .take(LibrarySearchConstraints.MAX_QUERY_LENGTH)
+        .trimStart()
+        .limitSearchQuery()
+        .trimEnd()
 
 internal fun String.toSqlLikePattern(): String =
     "%" +
@@ -36,7 +42,7 @@ internal fun findSearchMatchOffsets(
 }
 
 // Equivalent to codePointCount(0, end) - codePointCount(0, start) without scanning
-// the prefix twice. MAX_QUERY_LENGTH can truncate a query between surrogate units.
+// the prefix twice, even for offsets between surrogate units.
 internal fun String.codePointAdvance(start: Int, end: Int): Int {
     val splitPair = start in 1 until end && Character.isSurrogatePair(this[start - 1], this[start])
     return codePointCount(start, end) - if (splitPair) 1 else 0
@@ -68,7 +74,7 @@ internal fun buildSearchSnippet(
             boundedMatchEnd,
             minOf(boundedContextCharacters, text.codePointCount(boundedMatchEnd, windowEnd)),
         )
-    val body = text.substring(start, end).replace(Regex("\\s+"), " ").trim()
+    val body = text.substring(start, end).replace(SNIPPET_WHITESPACE, " ").trim()
     return buildString {
         if (start > 0) append(ELLIPSIS)
         append(body)
@@ -153,3 +159,4 @@ internal fun fairMergeSearchResults(
 }
 
 private const val ELLIPSIS = "…"
+private val SNIPPET_WHITESPACE = Regex("\\s+")

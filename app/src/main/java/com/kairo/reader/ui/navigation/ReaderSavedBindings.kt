@@ -1,11 +1,11 @@
 package com.kairo.reader.ui.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kairo.reader.KairoApplication
 import com.kairo.reader.R
 import com.kairo.reader.core.model.BookId
@@ -32,16 +32,15 @@ internal fun rememberReaderSavedBindings(
     chapterIndex: Int,
     onShowUserMessage: (String) -> Unit,
 ): ReaderSavedBindings {
-    val annotations by
-        container.savedAnnotationRepository.observeForBook(bookId).collectAsState(
-            initial = emptyList(),
-        )
+    val annotations by remember(container, bookId) {
+        container.savedAnnotationRepository.observeForBook(bookId)
+    }.collectAsStateWithLifecycle(emptyList(), context = container.dispatcherProvider.default)
     val coroutineScope = rememberCoroutineScope()
     val resources = LocalResources.current
     val searchController = remember(container.searchRepository, coroutineScope, bookId) {
         LibrarySearchController(container.searchRepository, coroutineScope, bookId.value)
     }
-    val searchState by searchController.state.collectAsState()
+    val searchState by searchController.state.collectAsStateWithLifecycle()
     return ReaderSavedBindings(
         annotations = annotations,
         searchState = searchState,

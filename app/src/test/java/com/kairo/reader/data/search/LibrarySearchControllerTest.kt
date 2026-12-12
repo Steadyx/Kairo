@@ -30,18 +30,46 @@ class LibrarySearchControllerTest {
                 }
             }
         }
-        val controller = LibrarySearchController(repository, this, debounceMs = 0L)
+        val controller = LibrarySearchController(repository, this)
 
         controller.search("needle")
+        runCurrent()
+        assertTrue(calls.isEmpty())
         advanceUntilIdle()
         assertTrue((controller.state.value as LibrarySearchState.Success).hasMoreResults)
         controller.changePage(1)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(1, (controller.state.value as LibrarySearchState.Success).resultPage)
         controller.search("other")
         advanceUntilIdle()
 
         assertEquals(listOf("needle" to 0, "needle" to 1, "other" to 0), calls)
+    }
+
+    @Test
+    fun revisitingFirstPageDropsStaleBoundariesAfterResultsShrink() = runTest {
+        var hasMore = true
+        val repository = object : LibrarySearchRepository {
+            override suspend fun search(query: String, bookId: String?) = emptyList<LibrarySearchResult>()
+
+            override fun searchUpdates(query: String, bookId: String?, cursor: LibrarySearchCursor?) =
+                flowOf(LibrarySearchUpdate(emptyList(), true, if (hasMore) pageBoundary(query, null) else null))
+        }
+        val controller = LibrarySearchController(repository, this, debounceMs = 0L)
+        controller.search("needle")
+        runCurrent()
+        controller.changePage(1)
+        runCurrent()
+        controller.changePage(2)
+        runCurrent()
+        assertEquals(2, (controller.state.value as LibrarySearchState.Success).resultPage)
+
+        hasMore = false
+        controller.changePage(0)
+        runCurrent()
+        controller.changePage(2)
+        runCurrent()
+        assertEquals(0, (controller.state.value as LibrarySearchState.Success).resultPage)
     }
 
     @Test
