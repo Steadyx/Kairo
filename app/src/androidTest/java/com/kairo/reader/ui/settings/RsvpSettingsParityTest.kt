@@ -153,6 +153,44 @@ class RsvpSettingsParityTest {
     }
 
     @Test
+    fun advancedIsOneTapAwayAndRemembersExpandedControlsAfterSwitchingTabs() {
+        val prefs = UserPreferences()
+        composeRule.setContent { KairoTheme { SettingsFixture(prefs, onBack = {}) } }
+        fun row(id: Int) = composeRule.onNodeWithText(composeRule.activity.getString(id))
+        val basics = row(R.string.rsvp_quick_tune_title)
+        val advanced = row(R.string.settings_advanced_title)
+        basics.assertIsSelected()
+        advanced.assertIsDisplayed().performClick()
+        advanced.assertIsSelected()
+        row(R.string.rsvp_words_at_once_title).assertDoesNotExist()
+        val screenshot = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        val directory = requireNotNull(composeRule.activity.getExternalFilesDir("ui-review"))
+        java.io.File(directory, "rsvp-advanced.png").outputStream().use {
+            screenshot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }
+        row(R.string.rsvp_display_details_title).performScrollTo().performClick()
+        row(R.string.rsvp_vertical_position_title).assertExists()
+        basics.performScrollTo().performClick()
+        row(R.string.rsvp_vertical_position_title).assertDoesNotExist()
+        row(R.string.rsvp_words_at_once_title).assertExists()
+        advanced.performScrollTo().performClick()
+        row(R.string.rsvp_vertical_position_title).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun previewIsOptionalAndAvailableInBothTabs() {
+        composeRule.setContent { KairoTheme { SettingsFixture(UserPreferences(), onBack = {}) } }
+        fun row(id: Int) = composeRule.onNodeWithText(composeRule.activity.getString(id))
+        row(R.string.rsvp_rhythm_preview_caption).assertDoesNotExist()
+        row(R.string.rsvp_rhythm_preview).performScrollTo().performClick()
+        row(R.string.rsvp_rhythm_preview_caption).assertIsDisplayed()
+        row(R.string.rsvp_rhythm_stop).performClick()
+        row(R.string.rsvp_quick_tune_title).performScrollTo().performClick()
+        row(R.string.settings_advanced_title).performClick()
+        row(R.string.rsvp_rhythm_preview).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun profileSelectorAppearsAboveReadingBasicsAndOpensOnDemand() {
         val prefs = UserPreferences()
         composeRule.setContent { KairoTheme { SettingsFixture(prefs, onBack = {}) } }
