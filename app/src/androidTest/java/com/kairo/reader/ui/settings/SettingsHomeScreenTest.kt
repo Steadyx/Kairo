@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kairo.reader.BuildConfig
 import com.kairo.reader.R
 import com.kairo.reader.TestActivity
 import com.kairo.reader.ui.theme.KairoTheme
@@ -51,7 +52,7 @@ class SettingsHomeScreenTest {
     }
 
     @Test
-    fun checkForUpdatesRow_requestsUpdateCheck() {
+    fun checkForUpdatesRow_onlyOffersUpdateChecksOnPlay() {
         var updateCheckRequested = false
 
         composeRule.setContent {
@@ -64,9 +65,12 @@ class SettingsHomeScreenTest {
 
         val checkForUpdatesTitle =
             composeRule.activity.getString(R.string.update_check_title)
-        composeRule
-            .onNodeWithText(checkForUpdatesTitle)
-            .performScrollTo()
+        val row = composeRule.onNodeWithText(checkForUpdatesTitle)
+        if (BuildConfig.FLAVOR == "fdroid") {
+            row.assertDoesNotExist()
+            return
+        }
+        row.performScrollTo()
             .assertHasClickAction()
             .assertHeightIsAtLeast(76.dp)
             .performClick()
