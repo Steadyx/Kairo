@@ -44,15 +44,17 @@ class SettingsSearchTest {
     @Test
     fun catalogHasUniqueStableIdsAndCoversEveryPage() {
         assertEquals(settingsSearchEntries.size, settingsSearchEntries.map { it.id }.distinct().size)
-        assertEquals(SettingsSearchPage.entries.toSet(), settingsSearchEntries.map { it.page }.toSet())
+        val expected = SettingsSearchPage.entries.toMutableSet()
+        if (BuildConfig.FLAVOR == "fdroid") expected.remove(SettingsSearchPage.UPDATES)
+        assertEquals(expected, settingsSearchEntries.map { it.page }.toSet())
         assertTrue(settingsSearchEntries.all { it.id.matches(Regex("[a-z0-9_.]+")) })
     }
 
     @Test
     fun updateSearchEntryIsOnlyAvailableInPlayBuilds() {
-        val availablePages = availableSettingsSearchEntries().map { it.page }.toSet()
-        assertEquals(BuildConfig.FLAVOR == "play", SettingsSearchPage.UPDATES in availablePages)
-        assertTrue(SettingsSearchPage.CHANGELOG in availablePages)
+        val update = settingsSearchEntryForId("updates.update_check_title")
+        assertEquals(BuildConfig.FLAVOR == "play", update?.page == SettingsSearchPage.UPDATES)
+        assertEquals(SettingsSearchPage.CHANGELOG, settingsSearchEntryForId("changelog.whats_new")?.page)
     }
 
     private fun document(

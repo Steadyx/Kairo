@@ -34,7 +34,9 @@ enum class SettingsSearchPage(@StringRes val titleRes: Int) {
 }
 
 internal val settingsSearchEntries = themeSearchEntries + rsvpSearchEntries + readerSearchEntries + bionicSearchEntries +
-    focusSearchEntries + infoSearchEntries + languageSearchEntries + updatesSearchEntries + tutorialSearchEntries + resetSearchEntries
+    focusSearchEntries + infoSearchEntries + languageSearchEntries +
+    updatesSearchEntries.filter { BuildConfig.HAS_IN_APP_UPDATES || it.page != SettingsSearchPage.UPDATES } +
+    tutorialSearchEntries + resetSearchEntries
 
 internal fun settingsSearchEntryForId(id: String?): SettingsSearchEntry? {
     if (id == null) return null
@@ -55,11 +57,8 @@ internal data class SettingsSearchDocument(
     val searchableText = normalizeSettingsQuery(listOfNotNull(title, description, location, requirement, keywords).joinToString(" "))
 }
 
-internal fun availableSettingsSearchEntries(): List<SettingsSearchEntry> =
-    settingsSearchEntries.filter { BuildConfig.HAS_IN_APP_UPDATES || it.page != SettingsSearchPage.UPDATES }
-
 internal fun buildSettingsSearchIndex(resources: Resources): List<SettingsSearchDocument> =
-    availableSettingsSearchEntries().map { entry ->
+    settingsSearchEntries.map { entry ->
         val location = listOfNotNull(
             resources.getString(entry.page.titleRes),
             R.string.settings_advanced_title.takeIf { entry.advanced }?.let(resources::getString),

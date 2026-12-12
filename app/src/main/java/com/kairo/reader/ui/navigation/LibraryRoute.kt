@@ -4,11 +4,11 @@ package com.kairo.reader.ui.navigation
 
 import android.net.Uri
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.kairo.reader.KairoApplication
 import com.kairo.reader.core.model.Book
@@ -55,20 +55,22 @@ internal fun LibraryRoute(input: LibraryRouteInput) =
     with(input) {
         val coroutineScope = rememberCoroutineScope()
         val dispatcherProvider = container.dispatcherProvider
-        val books by container.libraryRepository.observeLibrary().collectAsState(initial = emptyList())
-        val bookmarks by container.bookmarkRepository.observeBookmarks().collectAsState(
-            initial = emptyList()
-        )
-        val annotations by container.savedAnnotationRepository.observeAnnotations().collectAsState(
-            initial = emptyList(),
-        )
+        val books by remember(container) {
+            container.libraryRepository.observeLibrary()
+        }.collectAsStateWithLifecycle(emptyList(), context = dispatcherProvider.default)
+        val bookmarks by remember(container) {
+            container.bookmarkRepository.observeBookmarks()
+        }.collectAsStateWithLifecycle(emptyList(), context = dispatcherProvider.default)
+        val annotations by remember(container) {
+            container.savedAnnotationRepository.observeAnnotations()
+        }.collectAsStateWithLifecycle(emptyList(), context = dispatcherProvider.default)
+        val positions by remember(container) {
+            container.readingPositionRepository.observePositions()
+        }.collectAsStateWithLifecycle(emptyList(), context = dispatcherProvider.default)
         val searchController = remember(container.searchRepository, coroutineScope) {
             LibrarySearchController(container.searchRepository, coroutineScope)
         }
-        val searchState by searchController.state.collectAsState()
-        val positions by container.readingPositionRepository.observePositions().collectAsState(
-            initial = emptyList()
-        )
+        val searchState by searchController.state.collectAsStateWithLifecycle()
         val libraryEstimatedWpmByBook by produceState<Map<String, Int>>(
             initialValue = emptyMap(),
             books,

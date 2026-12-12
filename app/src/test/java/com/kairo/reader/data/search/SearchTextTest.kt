@@ -178,6 +178,16 @@ class SearchTextTest {
     }
 
     @Test
+    fun queryLimitKeepsWholeCharactersAndNormalizesOnce() {
+        val prefix = "x".repeat(LibrarySearchConstraints.MAX_QUERY_LENGTH - 2)
+        assertEquals(prefix + "😀", (prefix + "😀more").limitSearchQuery())
+        val raw = "$prefix 😀more"
+        assertEquals("$prefix ", raw.limitSearchQuery())
+        assertEquals(prefix, normalizeLibrarySearchQuery(raw))
+        assertEquals(prefix, normalizeLibrarySearchQuery(raw.limitSearchQuery()))
+    }
+
+    @Test
     fun normalizationBoundsRawInputBeforeTrimming() {
         val normalized = normalizeLibrarySearchQuery(" ".repeat(250) + "x".repeat(250))
 
