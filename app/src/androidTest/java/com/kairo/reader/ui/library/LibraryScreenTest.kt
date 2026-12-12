@@ -1,10 +1,13 @@
 package com.kairo.reader.ui.library
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -54,6 +58,39 @@ class LibraryScreenTest {
             chapters = listOf(Chapter(index = 0, title = "Chapter 1", htmlContent = "", plainText = "")),
             coverImage = null,
         )
+
+    @Test
+    fun importHintsGiveWayToReadingProgressAfterAddingABook() {
+        val books = mutableStateOf(emptyList<Book>())
+        composeRule.setContent {
+            KairoTheme {
+                LibraryScreen(
+                    books = books.value,
+                    bookmarks = emptyList(),
+                    bookProgress = mapOf(sampleBook.id.value to LibraryBookProgress(42, 15)),
+                    onOpen = {}, onOpenBookmark = { _, _, _ -> }, onDeleteBookmark = {},
+                    onDeleteBookmarksForBook = {}, onImportFile = {}, onImportUrl = {},
+                    onSettings = {}, onSetCompleted = { _, _ -> }, onDelete = {},
+                )
+            }
+        }
+        fun capture(name: String) {
+            val directory = requireNotNull(composeRule.activity.getExternalFilesDir("ui-review"))
+            val image = composeRule.onRoot().captureToImage().asAndroidBitmap()
+            java.io.File(directory, "$name.png").outputStream().use {
+                image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        val hint = composeRule.onNodeWithText(composeRule.activity.getString(R.string.library_source_book_hint))
+        hint.assertIsDisplayed()
+        capture("library-empty")
+        composeRule.runOnIdle { books.value = listOf(sampleBook) }
+        hint.assertDoesNotExist()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.library_source_link)).assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.library_percent_complete, 42), substring = true)
+            .assertIsDisplayed()
+        capture("library-reading")
+    }
 
     @Test
     fun deleteDialog_showsAndCancels() {
