@@ -4,10 +4,11 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,13 +20,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kairo.reader.R
 import com.kairo.reader.core.model.ReaderTheme
 import com.kairo.reader.core.model.RsvpConfigConstraints
+import com.kairo.reader.ui.theme.LocalReaderFont
+import com.kairo.reader.ui.theme.composeFontFamily
+import com.kairo.reader.ui.theme.readingColor
+import kotlin.math.roundToInt
 
 private const val READER_FONT_SIZE_MIN_SP = 14f
 private const val READER_FONT_SIZE_MAX_SP = 32f
@@ -44,6 +51,18 @@ fun ReaderSettingsContent(
 ) {
     val resources = LocalResources.current
 
+    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.background) {
+        Text(
+            text = stringResource(R.string.theme_preview_paragraph),
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            fontFamily = LocalReaderFont.current.composeFontFamily(),
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp * 1.5f).sp,
+            color = readingColor(MaterialTheme.colorScheme.onBackground.copy(alpha = textBrightness)),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
     DeferredSliderRow(
         title = stringResource(R.string.reader_font_size_title),
         valueLabel = { resources.getString(R.string.format_sp, it.toInt()) },
@@ -65,7 +84,7 @@ fun ReaderSettingsContent(
                     RsvpConfigConstraints.MIN_TEXT_BRIGHTNESS.toFloat(),
                     RsvpConfigConstraints.MAX_TEXT_BRIGHTNESS.toFloat(),
                 ) * RsvpConfigConstraints.PERCENT_SCALE
-                ).toInt(),
+                ).roundToInt(),
         ),
         value =
         textBrightness.coerceIn(
@@ -84,13 +103,14 @@ fun ReaderSettingsContent(
         RsvpConfigConstraints.MIN_TEXT_BRIGHTNESS.toFloat()..RsvpConfigConstraints.MAX_TEXT_BRIGHTNESS.toFloat(),
     )
 
-    Text(stringResource(R.string.reader_scrolling_title), style = MaterialTheme.typography.titleMedium)
-    SettingsSwitchRow(
-        title = stringResource(R.string.reader_invert_swipe_title),
-        subtitle = stringResource(R.string.reader_invert_swipe_subtitle),
-        checked = invertedScroll,
-        onCheckedChange = onInvertedScrollChange,
-    )
+    SettingsCard(title = stringResource(R.string.reader_scrolling_title)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.reader_invert_swipe_title),
+            subtitle = stringResource(R.string.reader_invert_swipe_subtitle),
+            checked = invertedScroll,
+            onCheckedChange = onInvertedScrollChange,
+        )
+    }
 }
 
 @Composable
@@ -171,21 +191,20 @@ fun FocusSettingsContent(
         }
     }
 
-    Spacer(modifier = Modifier.height(8.dp))
-    Text(stringResource(R.string.focus_apply_title), style = MaterialTheme.typography.titleMedium)
-
-    SettingsSwitchRow(
-        title = stringResource(R.string.focus_apply_reader_title),
-        subtitle = stringResource(R.string.focus_apply_reader_subtitle),
-        checked = focusApplyInReader,
-        onCheckedChange = onFocusApplyInReaderChange,
-        enabled = focusModeEnabled,
-    )
-    SettingsSwitchRow(
-        title = stringResource(R.string.focus_apply_rsvp_title),
-        subtitle = stringResource(R.string.focus_apply_rsvp_subtitle),
-        checked = focusApplyInRsvp,
-        onCheckedChange = onFocusApplyInRsvpChange,
-        enabled = focusModeEnabled,
-    )
+    SettingsCard(title = stringResource(R.string.focus_apply_title)) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.focus_apply_reader_title),
+            subtitle = stringResource(R.string.focus_apply_reader_subtitle),
+            checked = focusApplyInReader,
+            onCheckedChange = onFocusApplyInReaderChange,
+            enabled = focusModeEnabled,
+        )
+        SettingsSwitchRow(
+            title = stringResource(R.string.focus_apply_rsvp_title),
+            subtitle = stringResource(R.string.focus_apply_rsvp_subtitle),
+            checked = focusApplyInRsvp,
+            onCheckedChange = onFocusApplyInRsvpChange,
+            enabled = focusModeEnabled,
+        )
+    }
 }
