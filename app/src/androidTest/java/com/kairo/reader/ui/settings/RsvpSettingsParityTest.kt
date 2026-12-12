@@ -163,7 +163,7 @@ class RsvpSettingsParityTest {
         val basics = composeRule.onNodeWithText(resources.getString(R.string.rsvp_quick_tune_title))
         assertTrue(profile.getUnclippedBoundsInRoot().bottom <= basics.getUnclippedBoundsInRoot().top)
         profile.assertIsDisplayed().performClick()
-        save.performScrollTo().performClick()
+        save.assertIsDisplayed().performClick()
         composeRule.onNodeWithText(resources.getString(R.string.rsvp_profile_save_title)).assertIsDisplayed()
     }
 
