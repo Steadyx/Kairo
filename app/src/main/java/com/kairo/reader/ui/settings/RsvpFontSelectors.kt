@@ -2,12 +2,12 @@ package com.kairo.reader.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.kairo.reader.R
 import com.kairo.reader.core.model.RsvpFontFamily
 import com.kairo.reader.core.model.RsvpFontWeight
+import com.kairo.reader.ui.rsvp.resolveFontWeight
 
 @Composable
 internal fun RsvpFontFamilySelector(
@@ -39,23 +40,15 @@ internal fun RsvpFontWeightSelector(
             style = MaterialTheme.typography.bodyLarge
         )
         Spacer(modifier = Modifier.height(8.dp))
-        androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RsvpFontWeight.entries.forEach { weight ->
-                OutlinedButton(
+                RsvpChoiceChip(
+                    selected = weight == selected,
                     onClick = { onFontWeightChange(weight) },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = stringResource(rsvpFontWeightLabelRes(weight)),
-                        color = if (weight ==
-                            selected
-                        ) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onBackground
-                        },
-                    )
-                }
+                    label = {
+                        Text(stringResource(rsvpFontWeightLabelRes(weight)), fontWeight = resolveFontWeight(weight))
+                    },
+                )
             }
         }
     }

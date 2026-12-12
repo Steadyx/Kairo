@@ -50,10 +50,11 @@ class RsvpDeviceSmokeTest {
         val resources = composeRule.activity.resources
         fun row(id: Int) = composeRule.onNodeWithText(resources.getString(id))
 
-        row(R.string.rsvp_reading_speed_title).performScrollTo().assertIsDisplayed()
-        row(R.string.rsvp_text_size_title).performScrollTo().assertIsDisplayed()
+        capture("quick-settings")
+        row(R.string.rsvp_reading_speed_title).assertIsDisplayed()
+        row(R.string.rsvp_text_size_title).assertIsDisplayed()
         row(R.string.rsvp_positioning_mode_title).assertDoesNotExist()
-        row(R.string.rsvp_quick_appearance_title).performScrollTo().performClick()
+        row(R.string.rsvp_quick_appearance_title).assertIsDisplayed().performClick()
         row(R.string.rsvp_positioning_mode_title).performScrollTo().assertIsDisplayed()
         row(R.string.rsvp_settings_title).performScrollTo().performClick()
         row(R.string.rsvp_words_at_once_title).performScrollTo().assertIsDisplayed()

@@ -42,6 +42,7 @@ internal fun NavGraphBuilder.settingsRoutes(dependencies: SettingsRouteDependenc
     composable(KairoRoutes.SETTINGS) {
         val coroutineScope = rememberCoroutineScope()
         SettingsHomeScreen(
+            preferences = dependencies.prefs,
             actions =
             SettingsHomeActions(
                 onOpenLanguage = {
