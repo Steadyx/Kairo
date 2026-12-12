@@ -120,7 +120,7 @@ class RsvpContextLayoutDeviceTest {
         composeRule.runOnIdle { clause = true }
         val cue = composeRule.onNodeWithTag("rsvp-following-cue").assertIsDisplayed()
         val layouts = mutableListOf<TextLayoutResult>()
-        cue.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        cue.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
         assertTrue(layouts.single().isLineEllipsized(0))
         assertEquals(before, focusTextBounds())
         assertTrue(cue.fetchSemanticsNode().boundsInRoot.left > before.right)
@@ -166,7 +166,7 @@ class RsvpContextLayoutDeviceTest {
     private fun focusTextBounds(): Rect {
         val node = composeRule.onNodeWithTag("rsvp-focus-word")
         val layouts = mutableListOf<TextLayoutResult>()
-        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
         val layout = layouts.single()
         val bounds = node.fetchSemanticsNode().boundsInRoot
         return Rect(bounds.left + layout.getLineLeft(0), bounds.top, bounds.left + layout.getLineRight(0), bounds.bottom)
