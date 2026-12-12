@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kairo.reader.R
 import com.kairo.reader.core.export.NoteExportScope
+import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.BookmarkItem
 import com.kairo.reader.core.model.SavedAnnotationItem
 import com.kairo.reader.core.model.SavedAnnotationKind
@@ -59,27 +60,26 @@ import com.kairo.reader.ui.saved.displayColor
 
 @Composable
 internal fun LibrarySavedContent(
+    books: List<Book>,
     bookmarks: List<BookmarkItem>,
     annotations: List<SavedAnnotationItem>,
     filter: SavedFilter,
     onFilterChange: (SavedFilter) -> Unit,
-    onOpenSaved: (String, Int, Int) -> Unit,
-    onDeleteBookmark: (String) -> Unit,
-    onDeleteAnnotation: (String) -> Unit,
-    onEditAnnotation: (SavedAnnotationItem) -> Unit,
-    onRequestNoteExport: (NoteExportScope) -> Unit,
-    onClearBookmarksForBook: (com.kairo.reader.core.model.Book) -> Unit,
+    actions: LibraryTabContentActions,
 ) {
     val compactLandscape = rememberWindowContainerMetrics().isCompactLandscape(480.dp)
-    val visibleAnnotations =
+    val visibleAnnotations = remember(annotations, filter) {
         when (filter) {
             SavedFilter.ALL -> annotations
             SavedFilter.HIGHLIGHTS -> annotations.filter { it.annotation.kind == SavedAnnotationKind.HIGHLIGHT }
             SavedFilter.NOTES -> annotations.filter { it.annotation.kind == SavedAnnotationKind.NOTE }
             SavedFilter.BOOKMARKS -> emptyList()
         }
+    }
+    // Use the library cover once per header instead of loading it with every bookmark.
+    val booksById = remember(books) { books.associateBy { it.id } }
     val visibleBookmarks = if (filter == SavedFilter.ALL || filter == SavedFilter.BOOKMARKS) bookmarks else emptyList()
-    val groupedBookmarks = visibleBookmarks.groupBy { it.book.id.value }.values
+    val groupedBookmarks = remember(visibleBookmarks) { visibleBookmarks.groupBy { it.book.id }.values }
     LazyVerticalGrid(
         columns = libraryGridCells(),
         modifier = Modifier.fillMaxSize().testTag(LIBRARY_SAVED_LIST_TEST_TAG),
@@ -90,7 +90,7 @@ internal fun LibrarySavedContent(
             item(key = "saved-header", span = { GridItemSpan(maxLineSpan) }) {
                 SavedContentHeader(
                     exportEnabled = annotations.any { it.annotation.kind == SavedAnnotationKind.NOTE },
-                    onExport = { onRequestNoteExport(NoteExportScope.All) },
+                    onExport = { actions.onRequestNoteExport(NoteExportScope.All) },
                 )
             }
         }
@@ -109,7 +109,7 @@ internal fun LibrarySavedContent(
                 }
                 if (compactLandscape) {
                     TextButton(
-                        onClick = { onRequestNoteExport(NoteExportScope.All) },
+                        onClick = { actions.onRequestNoteExport(NoteExportScope.All) },
                         enabled = annotations.any { it.annotation.kind == SavedAnnotationKind.NOTE },
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null)
@@ -127,19 +127,25 @@ internal fun LibrarySavedContent(
             }
         }
         items(visibleAnnotations, key = { "annotation:${it.annotation.id}" }) { item ->
-            SavedAnnotationRow(item, onOpenSaved, onDeleteAnnotation, onEditAnnotation, onRequestNoteExport)
+            SavedAnnotationRow(
+                item,
+                actions.onOpenBookmark,
+                actions.onDeleteAnnotation,
+                actions.onEditAnnotation,
+                actions.onRequestNoteExport,
+            )
         }
         groupedBookmarks.forEach { group ->
             val first = group.first()
             item(key = "bookmark-header:${first.book.id.value}", span = { GridItemSpan(maxLineSpan) }) {
                 BookmarkBookHeader(
-                    book = first.book,
+                    book = booksById[first.book.id] ?: first.book,
                     bookmarkCount = group.size,
-                    onClearBookmarks = { onClearBookmarksForBook(first.book) },
+                    onClearBookmarks = { actions.onRequestClearBookmarks(first.book) },
                 )
             }
             items(group, key = { "bookmark:${it.bookmark.id}" }) { item ->
-                BookmarkRow(item, onOpenSaved, onDeleteBookmark)
+                BookmarkRow(item, actions.onOpenBookmark, actions.onDeleteBookmark)
             }
         }
     }

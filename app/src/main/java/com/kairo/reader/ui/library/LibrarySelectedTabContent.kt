@@ -33,16 +33,12 @@ internal fun LibrarySelectedTabContent(
             )
         LibraryTab.Saved ->
             LibrarySavedContent(
+                books = state.books,
                 bookmarks = state.bookmarks,
                 annotations = state.annotations,
                 filter = state.savedFilter,
                 onFilterChange = onSavedFilterChange,
-                onOpenSaved = actions.onOpenBookmark,
-                onDeleteBookmark = actions.onDeleteBookmark,
-                onDeleteAnnotation = actions.onDeleteAnnotation,
-                onEditAnnotation = actions.onEditAnnotation,
-                onRequestNoteExport = actions.onRequestNoteExport,
-                onClearBookmarksForBook = actions.onRequestClearBookmarks,
+                actions = actions,
             )
         LibraryTab.Momentum -> {
             val summary = momentum()

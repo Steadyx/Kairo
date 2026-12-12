@@ -74,6 +74,7 @@ class PersistenceIntegrityTest {
     fun reimportPreservesDependentRowsAndCompletionStateWithoutLoadingCoverBlobs() =
         runBlocking {
             insertBook(coverImage = ByteArray(32) { 7 })
+            database.bookmarkDao().upsert(BookmarkEntity("mark", BOOK_ID, 0, 0, "passage", 1L))
             database.bookDao().setCompleted(BOOK_ID, true)
             assertTrue(database.savedAnnotationDao().upsert(annotation("saved", "passage")))
             assertTrue(database.readingSessionDao().insert(session("session")))
@@ -85,6 +86,8 @@ class PersistenceIntegrityTest {
             assertEquals(1, rowCount("saved_annotations"))
             assertEquals(1, rowCount("reading_sessions"))
             assertNull(searchSaved("passage").single().book.coverImage)
+            assertNull(database.bookmarkDao().observeWithBook().first().single().book.coverImage)
+            assertEquals(32, database.bookDao().getBooks().first().single().coverImage?.size)
         }
 
     @Test
