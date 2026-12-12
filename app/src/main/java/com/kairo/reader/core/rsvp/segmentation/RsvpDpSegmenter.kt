@@ -303,12 +303,21 @@ internal object RsvpDpSegmenter {
         }
     }
 
+    private val measurementUnits = setOf(
+        "mm", "cm", "m", "km", "mg", "g", "kg", "ml", "mL", "L", "ms", "s", "min", "h",
+        "Hz", "kHz", "MHz", "GHz", "W", "kW", "kWh", "V", "MB", "GB", "TB", "mph", "ft", "lb", "lbs",
+    )
+    private val quantity = Regex("""-?\d+(?:[.,]\d+)*""")
+
     private fun annotationAffinityComponents(
         left: RsvpAtom,
         right: RsvpAtom,
         languagePolicy: RsvpLanguagePolicy,
     ): List<RsvpScoreComponent> =
         buildList {
+            if (right.token.text in measurementUnits && quantity.matches(left.token.text)) {
+                add(RsvpScoreComponent(RsvpSegmentationReason.MEASUREMENT, RsvpSegmentationWeightsV2.MEASUREMENT_AFFINITY))
+            }
             if (left.entitySpanId != null && left.entitySpanId == right.entitySpanId) {
                 add(
                     RsvpScoreComponent(

@@ -4,6 +4,7 @@ internal object RsvpSegmentationWeightsV2 {
     const val VERSION = 2
     const val FIXED_POINT_SCALE = 1000
 
+    const val MEASUREMENT_AFFINITY = 1100
     const val TIGHT_PAIR_AFFINITY = 520
     const val PRONOUN_AUXILIARY_AFFINITY = 430
     const val AUXILIARY_CONTENT_AFFINITY = 310

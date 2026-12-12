@@ -15,6 +15,24 @@ internal object RsvpPhraseBoundaries {
     fun isBoundary(tokens: List<Token>, index: Int, language: RsvpLanguagePolicy): Boolean =
         language == RsvpLanguagePolicy.ENGLISH && tokens[index].type == TokenType.WORD && startsClause(tokens, index)
 
+    /** Lighter than a clause. Require enough continuous prose on both sides of the join. */
+    fun startsBreathGroup(tokens: List<Token>, index: Int, start: Int): Boolean {
+        if (index - start < MIN_INTRO_WORDS) return false
+        val word = normalizeWord(tokens[index].text)
+        if (word !in LOCATION_LEADS && word !in SUBJECTS) return false
+        val previous = tokens[index - 1]
+        if (previous.type != TokenType.WORD || isFunctionWord(normalizeWord(previous.text))) return false
+        if (word in SUBJECTS && normalizeWord(tokens[start].text) in INTRODUCTIONS) {
+            return RsvpEnglishSyntax.isLexicalPast(normalizeWord(previous.text)) &&
+                RsvpEnglishSyntax.predicateAfterSubject(tokens, index) != null
+        }
+        if (word !in LOCATION_LEADS || index - start < MIN_LEAD_WORDS) return false
+        if (tokens.getOrNull(index + 1)?.text?.lowercase() !in DETERMINERS) return false
+        return (index - MIN_LEAD_WORDS until index + MIN_TRAILING_WORDS).all { cursor ->
+            tokens.getOrNull(cursor)?.type == TokenType.WORD && (cursor <= index || !startsClause(tokens, cursor))
+        }
+    }
+
     private fun startsClause(tokens: List<Token>, index: Int): Boolean {
         val word = normalizeWord(tokens[index].text)
         val previous = tokens.getOrNull(index - 1)?.takeIf { it.type == TokenType.WORD }?.text?.let(::normalizeWord)
@@ -42,6 +60,15 @@ internal object RsvpPhraseBoundaries {
         }
     }
 
+    private const val MIN_INTRO_WORDS = 4
+    private const val MIN_LEAD_WORDS = 6
+    private const val MIN_TRAILING_WORDS = 4
+    private val INTRODUCTIONS = setOf("when", "while", "after", "before", "once", "if", "although", "because", "until")
+    private val LOCATION_LEADS = setOf(
+        "across", "along", "around", "behind", "beneath", "beyond", "inside", "into", "near", "outside",
+        "over", "through", "towards", "toward", "under", "within", "from", "with", "in", "on", "at",
+    )
+    private val DETERMINERS = setOf("a", "an", "the", "my", "your", "his", "her", "our", "their")
     private const val MIN_PARTICIPLE_LENGTH = 4
     private val SUBJECTS = setOf("i", "you", "he", "she", "it", "we", "they", "there")
     private val FINITE_AUXILIARIES = setOf("is", "was", "were", "has", "had", "can", "could", "will", "would")

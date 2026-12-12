@@ -39,8 +39,6 @@ import com.kairo.reader.core.rsvp.engine.SEMANTIC_ANCHOR_WORDS
 import com.kairo.reader.core.rsvp.engine.TIGHT_PAIR_HINTS
 import com.kairo.reader.core.rsvp.engine.TRANSITION_HOLD_BASE_MS
 import com.kairo.reader.core.rsvp.engine.TRANSITION_HOLD_EXTRA_MS
-import com.kairo.reader.core.rsvp.text.isDecimalPoint
-import com.kairo.reader.core.rsvp.text.isThousandSeparator
 import com.kairo.reader.core.rsvp.timing.RsvpPunctuationTimingPolicy
 import kotlin.math.max
 
@@ -454,9 +452,6 @@ internal fun terminalWordMultiplier(
     val ch = punctToken.text.firstOrNull() ?: return 1.0
 
     val tokenAfterPunct = frameTokens.getOrNull(punctIndex + 1) ?: nextToken
-
-    if (ch == ',' && isThousandSeparator(word.text, tokenAfterPunct)) return 1.0
-    if (ch == '.' && isDecimalPoint(word.text, tokenAfterPunct)) return 1.0
 
     val contourStrength =
         boundaryTailLiftWeight(

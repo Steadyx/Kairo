@@ -63,7 +63,7 @@ internal object RsvpEnglishSyntax {
     private fun isFiniteVerb(word: String?): Boolean =
         word != null && (word in FINITE_AUXILIARIES || isLexicalPast(word))
 
-    private fun isLexicalPast(word: String): Boolean =
+    fun isLexicalPast(word: String): Boolean =
         word in INTRANSITIVE_PAST ||
             word in TRANSITIVE_PAST ||
             (word.length > MIN_PAST_LENGTH && word.endsWith("ed"))

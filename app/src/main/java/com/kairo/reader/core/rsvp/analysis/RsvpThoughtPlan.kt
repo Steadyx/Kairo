@@ -68,7 +68,14 @@ internal object RsvpThoughtPlan {
             val token = entry.token
             when (token.type) {
                 TokenType.WORD -> {
-                    if (english && token.isClauseBoundary && !token.isSubwordChunk) finish(entry.originalIndex)
+                    val first = words.firstOrNull()
+                    if (english &&
+                        first != null &&
+                        words.last().originalIndex != entry.originalIndex &&
+                        (token.isClauseBoundary || RsvpPhraseBoundaries.startsBreathGroup(source, entry.originalIndex, first.originalIndex))
+                    ) {
+                        finish(entry.originalIndex)
+                    }
                     words += entry
                 }
                 TokenType.PARAGRAPH_BREAK, TokenType.PAGE_BREAK -> {
@@ -87,7 +94,7 @@ internal object RsvpThoughtPlan {
                 }
             }
         }
-        finish((expanded.lastOrNull()?.originalIndex ?: -1) + 1)
+        finish(expanded.lastOrNull()?.originalEndExclusive ?: 0)
         return cues
     }
 
@@ -104,11 +111,12 @@ internal object RsvpThoughtPlan {
                 add(entry.expandedIndex)
             }
             if (token.isSubwordChunk) return@forEachIndexed
-            val word = normalizeWord(token.text)
+            val word = normalizeWord(token.text).replace('’', '\'')
             val previous = words.getOrNull(index - 1)?.token?.text?.let(::normalizeWord)
             val contrast = english &&
                 (
                     word in NEGATIONS ||
+                        word.endsWith("n't") ||
                         word in CONTRAST_MARKERS ||
                         previous in CONTRAST_MARKERS ||
                         (word in MODALS && previousModals.any { it != word })
@@ -139,7 +147,7 @@ internal object RsvpThoughtPlan {
         return (load * HOLD_PER_LOAD_MS).coerceAtMost(PHRASE_ALLOWANCE_MS) * config.difficultWordSupport
     }
 
-    private val NEGATIONS = setOf("not", "never", "neither", "nor", "no", "cannot", "can't", "won't", "isn't", "wasn't")
+    private val NEGATIONS = setOf("not", "never", "neither", "nor", "no", "cannot")
     private val CONTRAST_MARKERS = setOf("but", "instead", "rather", "however", "only", "except")
     private val MODALS = setOf("can", "could", "may", "might", "must", "shall", "should", "will", "would")
     private const val COMMON_WORD_ZIPF = 5.0

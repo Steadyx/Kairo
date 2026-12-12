@@ -14,7 +14,6 @@ import com.kairo.reader.core.rsvp.engine.OPENING_PUNCTUATION
 import com.kairo.reader.core.rsvp.engine.QUOTE_OR_BRACKET_PUNCTUATION
 import com.kairo.reader.core.rsvp.engine.SKIPPABLE_BOUNDARY_PUNCTUATION
 import com.kairo.reader.core.rsvp.timing.KNOWN_ABBREVIATIONS
-import com.kairo.reader.core.rsvp.timing.SENTENCE_STARTERS
 import com.kairo.reader.core.rsvp.timing.TITLE_ABBREVIATIONS
 import kotlin.math.max
 
@@ -150,15 +149,8 @@ internal fun boundaryBeforeForPunctuation(
     nextToken: Token?,
 ): BoundaryBefore {
     val ch = token.text.firstOrNull() ?: return BoundaryBefore.NONE
-    val prevText = prevWord?.text.orEmpty()
+    if (isNonBreakingMark(token, prevWord, nextToken)) return BoundaryBefore.NONE
     return when {
-        ch == '.' -> {
-            if (!isDecimalPoint(prevText, nextToken) && !isAbbreviationDot(prevText, nextToken)) {
-                BoundaryBefore.SENTENCE
-            } else {
-                BoundaryBefore.NONE
-            }
-        }
         ch == '\u2026' -> BoundaryBefore.SENTENCE
         ch == ';' -> BoundaryBefore.CLAUSE
         ch == ':' || ch == '\u2014' || ch == '\u2013' || ch == '-' -> BoundaryBefore.CLAUSE
@@ -260,7 +252,17 @@ internal fun findPrevWord(
     return null
 }
 
-internal fun isDecimalPoint(
+internal fun isNonBreakingMark(token: Token, prevWord: Token?, nextToken: Token?): Boolean {
+    if (token.punctuationRole != null) return token.isNonBreakingPunctuation
+    val previous = prevWord?.text.orEmpty()
+    return when (token.text) {
+        "." -> isDecimalPoint(previous, nextToken) || isAbbreviationDot(previous, nextToken)
+        "," -> isThousandSeparator(previous, nextToken)
+        else -> false
+    }
+}
+
+private fun isDecimalPoint(
     prevText: String,
     nextToken: Token?,
 ): Boolean {
@@ -273,7 +275,7 @@ internal fun isDecimalPoint(
 
 private const val MAX_SEPARATED_DECIMAL_FRACTION_DIGITS = 3
 
-internal fun isThousandSeparator(
+private fun isThousandSeparator(
     prevText: String,
     nextToken: Token?,
 ): Boolean {
@@ -283,7 +285,7 @@ internal fun isThousandSeparator(
     return nextText.length == THOUSANDS_GROUP_DIGITS && nextText.all { it.isDigit() }
 }
 
-internal fun isAbbreviationDot(
+private fun isAbbreviationDot(
     prevWordText: String,
     nextToken: Token?,
 ): Boolean {
@@ -298,7 +300,7 @@ internal fun isAbbreviationDot(
     val nextFirst = nextLetters.firstOrNull()
     val nextStartsLower = nextFirst?.isLowerCase() == true
     val nextStartsUpper = nextFirst?.isUpperCase() == true
-    val isSentenceStarter = nextWord.lowercase() in SENTENCE_STARTERS
+    val isSentenceStarter = nextWord.lowercase() in ClauseDetector.sentenceStarters
     val nextIsInitial = nextLetters.length == 1 && nextLetters.all { it.isUpperCase() }
 
     // "No." is an abbreviation before a number, but a complete answer before prose.

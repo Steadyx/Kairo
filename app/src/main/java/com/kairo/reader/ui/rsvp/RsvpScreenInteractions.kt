@@ -237,7 +237,7 @@ internal fun findWordAtOrBefore(tokens: List<Token>, startIndex: Int): Int {
 private fun Token.isReplayPunctuationBoundary(): Boolean =
     type == TokenType.PARAGRAPH_BREAK ||
         type == TokenType.PAGE_BREAK ||
-        (type == TokenType.PUNCTUATION && text.any { it in REPLAY_BOUNDARY_PUNCTUATION })
+        (type == TokenType.PUNCTUATION && !isNonBreakingPunctuation && text.any { it in REPLAY_BOUNDARY_PUNCTUATION })
 
 internal fun registerRsvpRegression(
     runtime: RsvpRuntimeState,

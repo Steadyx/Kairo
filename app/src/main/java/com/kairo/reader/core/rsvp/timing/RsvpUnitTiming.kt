@@ -31,6 +31,7 @@ import com.kairo.reader.core.rsvp.engine.EM_DASH_INTERRUPTION_PAUSE_FACTOR
 import com.kairo.reader.core.rsvp.engine.MIN_FRAME_MS
 import com.kairo.reader.core.rsvp.engine.PAGE_BREAK_RETENTION_BOOST
 import com.kairo.reader.core.rsvp.engine.PARAGRAPH_BREAK_RETENTION_BOOST
+import com.kairo.reader.core.rsvp.engine.PHRASE_BREAK_HOLD_MS
 import com.kairo.reader.core.rsvp.engine.ProseState
 import com.kairo.reader.core.rsvp.engine.QUOTE_TRANSITION_HOLD_FRACTION
 import com.kairo.reader.core.rsvp.engine.RhythmState
@@ -470,6 +471,26 @@ private fun punctuationPauseForToken(
 
 private val CLOSING_ASIDE_PUNCTUATION = setOf(')', ']', '}')
 
+// Integration, punctuation landing and clause anticipation describe the same breath.
+private fun RsvpUnitTimingContext.landingHoldMs(hardBoundary: Boolean): Double {
+    var hold = thoughtCues.sumOf { it.integrationHoldMs }
+    if (config.usePunctuationLandingHold) {
+        hold = max(hold, punctuationLandingHoldMs(frameTokens, nextToken, msPerWord, speedStrength))
+    }
+    if (hardBoundary || paragraphBreaks > 0 || pageBreaks > 0) return hold
+    if (config.useClausePausing && nextWord?.isClauseBoundary == true) {
+        return max(hold, config.commaPauseMs * pauseScale * CLAUSE_LEAD_HOLD_FRACTION * clauseConfigStrength)
+    }
+    if (thoughtCues.lastOrNull()?.isLastWord == true &&
+        frameTokens.lastOrNull()?.type == TokenType.WORD &&
+        nextToken?.type == TokenType.WORD &&
+        !nextToken.isClauseBoundary
+    ) {
+        return max(hold, PHRASE_BREAK_HOLD_MS * prosodyStrength)
+    }
+    return hold
+}
+
 internal data class RsvpUnitTiming(val durationMs: Long, val punctuationHoldMs: Long, val protectedWordMs: Long)
 
 internal fun computeUnitDurationMs(input: RsvpUnitTimingInput): Long = computeUnitTiming(input).durationMs
@@ -515,7 +536,6 @@ internal fun computeUnitTiming(input: RsvpUnitTimingInput): RsvpUnitTiming =
         // Reading support is extra exposure, even when the readability floor exceeds the beat.
         totalDuration += wordTiming.protectedMs
         totalDuration += wordTiming.pauseMs + transitionHold + thoughtCues.sumOf { it.processingHoldMs }
-        var integrationHold = thoughtCues.sumOf { it.integrationHoldMs }
         if (words.isNotEmpty()) {
             when (boundaryForBoost) {
                 BoundaryBefore.SENTENCE -> {
@@ -541,17 +561,6 @@ internal fun computeUnitTiming(input: RsvpUnitTimingInput): RsvpUnitTiming =
         }
         val punctuationHold = punctuationPauseDuration(this)
         totalDuration += punctuationHold
-        if (config.usePunctuationLandingHold) {
-            integrationHold = max(
-                integrationHold,
-                punctuationLandingHoldMs(
-                    frameTokens = frameTokens,
-                    nextToken = nextToken,
-                    msPerWord = msPerWord,
-                    speedStrength = speedStrength,
-                ),
-            )
-        }
         if (paragraphBreaks > 0) {
             totalDuration += config.paragraphPauseMs * paragraphPauseScale * paragraphBreaks
         }
@@ -574,19 +583,7 @@ internal fun computeUnitTiming(input: RsvpUnitTimingInput): RsvpUnitTiming =
             0.0
         }
         totalDuration += adaptiveHold
-        if (paragraphBreaks == 0 && pageBreaks == 0) {
-            if (!hardBoundary &&
-                config.useClausePausing &&
-                nextWord?.isClauseBoundary == true
-            ) {
-                integrationHold = max(
-                    integrationHold,
-                    config.commaPauseMs * pauseScale * CLAUSE_LEAD_HOLD_FRACTION * clauseConfigStrength,
-                )
-            }
-        }
-        // Landing, thought integration, and clause anticipation describe the same breath.
-        // Preserve the strongest cue while explicit punctuation and difficulty holds remain additive.
+        val integrationHold = landingHoldMs(hardBoundary)
         totalDuration += integrationHold
         if (config.useDialogueDetection && (wordTiming.enteredDialogue || wordTiming.exitedDialogue)) {
             val quoteHold = config.quotePauseMs * pauseScale * QUOTE_TRANSITION_HOLD_FRACTION

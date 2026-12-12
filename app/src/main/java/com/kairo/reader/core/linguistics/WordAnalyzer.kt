@@ -541,6 +541,11 @@ object WordAnalyzer {
  * Clause and phrase boundary detection for intelligent chunking.
  */
 object ClauseDetector {
+    internal val sentenceStarters = setOf(
+        "i", "he", "she", "they", "we", "it", "the", "a", "an", "this", "that", "these", "those",
+        "then", "now", "but", "however", "meanwhile", "later", "when", "after", "before",
+    )
+
     // Words that typically start new clauses
     private val clauseStarters =
         setOf(

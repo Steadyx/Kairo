@@ -19,6 +19,7 @@ internal data class RsvpSegmentationPairFeatures(
 )
 
 internal enum class RsvpSegmentationReason {
+    MEASUREMENT,
     TIGHT_PAIR,
     PRONOUN_AUXILIARY,
     AUXILIARY_CONTENT,

@@ -42,6 +42,15 @@ class RsvpThoughtFlowTest : ComprehensionRsvpTestBase() {
     }
 
     @Test
+    fun contractedNegationProtectsBothApostropheStylesOnlyForEnglish() {
+        for (verb in listOf("didn't", "haven’t", "couldn’t", "won't")) {
+            val tokens = listOf(w("They"), w(verb), w("go"))
+            assertTrue(verb, plan(tokens).getValue(1).protectedEmphasis)
+            assertFalse(verb, plan(tokens, language = RsvpLanguagePolicy.UNKNOWN).getValue(1).protectedEmphasis)
+        }
+    }
+
+    @Test
     fun repeatedContrastWordKeepsProtection() {
         val cues = plan(listOf(w("ready"), p(","), w("but"), w("ready"), p(".")))
         assertTrue(cues.getValue(3).protectedEmphasis)
