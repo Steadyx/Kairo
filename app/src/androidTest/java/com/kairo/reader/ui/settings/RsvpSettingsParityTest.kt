@@ -128,7 +128,7 @@ class RsvpSettingsParityTest {
         composeRule.onNodeWithContentDescription(resources.getString(R.string.rsvp_reading_speed_title)).assertExists()
         composeRule.onNodeWithContentDescription(resources.getString(R.string.rsvp_text_size_title)).assertExists()
         composeRule.onNodeWithContentDescription(resources.getString(R.string.rsvp_difficult_word_support_title))
-            .performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(150f) }
+            .performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(150f)) }
         composeRule.runOnIdle { assertEquals(1.5, prefs.value.rsvpConfig.difficultWordSupport, 0.0) }
         composeRule.onNodeWithText(resources.getString(R.string.rsvp_up_to_words, 3)).performScrollTo().performClick()
         composeRule.runOnIdle {

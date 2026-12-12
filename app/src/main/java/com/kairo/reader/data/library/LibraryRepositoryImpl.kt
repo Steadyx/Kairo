@@ -100,7 +100,7 @@ class LibraryRepositoryImpl(
         BookImportFormats.assetRootNames.forEach { rootName ->
             runCatching {
                 File(appContext.filesDir, "$rootName/$bookId").deleteRecursively()
-            }
+            }.fold(onSuccess = {}, onFailure = {})
         }
     }
 }

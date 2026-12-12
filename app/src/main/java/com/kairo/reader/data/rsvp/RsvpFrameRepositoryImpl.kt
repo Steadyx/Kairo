@@ -202,7 +202,7 @@ class RsvpFrameRepositoryImpl(
                     chapterStartIndex,
                     options,
                 )
-            }
+            }.fold(onSuccess = {}, onFailure = {})
         }
     }
 

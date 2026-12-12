@@ -101,7 +101,7 @@ internal class PdfBookParser(private val dispatcherProvider: DispatcherProvider,
                     val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
                     if (cursor.moveToFirst() && sizeIndex >= 0) return cursor.getLong(sizeIndex)
                 }
-        }
+        }.fold(onSuccess = {}, onFailure = {})
         return runCatching {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor -> descriptor.statSize }
         }.getOrNull() ?: -1L

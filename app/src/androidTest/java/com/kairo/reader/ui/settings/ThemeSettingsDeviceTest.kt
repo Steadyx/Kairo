@@ -160,12 +160,12 @@ class ThemeSettingsDeviceTest {
         rule.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
         )[2].performSemanticsAction(SemanticsActions.SetProgress) {
-            it(0f)
+            assertTrue(it(0f))
         }
         rule.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
         )[2].performSemanticsAction(SemanticsActions.SetProgress) {
-            it(0.5f)
+            assertTrue(it(0.5f))
         }
         rule.runOnIdle { assertEquals(0xFF800000.toInt(), saved) }
     }
@@ -176,7 +176,7 @@ class ThemeSettingsDeviceTest {
         node(R.string.theme_tab_colours).performClick()
         val before = rule.onNodeWithTag("theme-controls").getUnclippedBoundsInRoot()
         rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))[2]
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(0.25f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0.25f)) }
         rule.onNodeWithTag("theme-live-preview").assertIsDisplayed()
         node(R.string.theme_contrast_aa).assertIsDisplayed()
         val after = rule.onNodeWithTag("theme-controls").getUnclippedBoundsInRoot()

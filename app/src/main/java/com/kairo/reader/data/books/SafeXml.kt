@@ -113,7 +113,7 @@ internal object SafeXml {
     ) {
         // Android's XML provider varies by API level. DOCTYPE and entity features above are
         // mandatory; these JAXP properties add defense in depth where the provider supports them.
-        runCatching { setAttribute(name, value) }
+        runCatching { setAttribute(name, value) }.fold(onSuccess = {}, onFailure = {})
     }
 }
 

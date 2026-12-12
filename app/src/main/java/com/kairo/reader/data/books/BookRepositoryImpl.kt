@@ -439,7 +439,7 @@ class BookRepositoryImpl(
                 sourceFingerprint?.let { fingerprint ->
                     runCatching {
                         bookDao.setImportFingerprintIfEmpty(candidate.id, fingerprint)
-                    }
+                    }.fold(onSuccess = {}, onFailure = {})
                 }
                 return candidateBook
             }
@@ -498,7 +498,7 @@ class BookRepositoryImpl(
         BookImportFormats.assetRootNames.forEach { rootName ->
             runCatching {
                 File(appContext.filesDir, "$rootName/$bookId").deleteRecursively()
-            }
+            }.fold(onSuccess = {}, onFailure = {})
         }
     }
 

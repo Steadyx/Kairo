@@ -218,7 +218,9 @@ class RsvpDifficultyHighlightDeviceTest {
 
     private fun renderedLayout(): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithTag("rsvp-focus-word").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        composeRule.onNodeWithTag("rsvp-focus-word").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+            assertTrue(action(layouts))
+        }
         return layouts.single()
     }
 

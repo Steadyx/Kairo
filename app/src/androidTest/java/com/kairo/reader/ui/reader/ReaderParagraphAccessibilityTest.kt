@@ -302,7 +302,7 @@ class ReaderParagraphAccessibilityTest {
     private fun SemanticsNodeInteraction.textLayoutResult(): TextLayoutResult {
         val results = mutableListOf<TextLayoutResult>()
         performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
-            action(results)
+            assertTrue(action(results))
         }
         return results.single()
     }

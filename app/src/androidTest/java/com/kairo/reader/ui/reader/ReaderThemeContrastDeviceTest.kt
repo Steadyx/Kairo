@@ -54,7 +54,7 @@ class ReaderThemeContrastDeviceTest {
             }
         }
         val results = mutableListOf<TextLayoutResult>()
-        rule.onNodeWithText("Remember").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        rule.onNodeWithText("Remember").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(results)) }
         rule.runOnIdle {
             val text = results.single().layoutInput.text
             val foreground = text.spanStyles.last().item.color
