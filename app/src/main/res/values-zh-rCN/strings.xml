@@ -56,7 +56,7 @@
     <string name="library_delete_message">从你的书库中删除“%1$s”？无法撤销。</string>
 
     <string name="reader_settings_title">阅读器设置</string>
-    <string name="reader_settings_subtitle">字号、主题、滚动</string>
+    <string name="reader_settings_subtitle">字号、亮度和滚动</string>
     <string name="reader_theme_title">阅读器主题</string>
     <string name="reader_theme_light">浅色</string>
     <string name="reader_theme_linen">亚麻</string>
@@ -143,12 +143,12 @@
     <string name="rsvp_unlock_extreme_speeds_subtitle">允许最低至 %1$d毫秒（可能难以阅读）。</string>
     <string name="rsvp_unlock_extreme_speeds_subtitle_long">允许非常高的速度（可能很快难以阅读）。</string>
     <string name="rsvp_readability_floors_title">最短显示时间</string>
-    <string name="rsvp_readability_floors_summary">阈值 %1$d 字符 | 拆分 +%2$d毫秒</string>
+    <string name="rsvp_readability_floors_summary">阈值 %1$d 字符 · 拆分 +%2$d毫秒</string>
     <string name="rsvp_long_word_threshold_title">长词阈值</string>
     <string name="rsvp_split_word_pause_title">分段停顿</string>
     <string name="rsvp_split_word_pause_subtitle">长词分段之间的额外时间。</string>
     <string name="rsvp_punctuation_pauses_title">标点停顿</string>
-    <string name="rsvp_punctuation_pauses_summary">呼吸 %1$s | 逗号 %2$d毫秒 | 句号 %3$d毫秒 | 段落 %4$d毫秒 | 页面 %5$s</string>
+    <string name="rsvp_punctuation_pauses_summary">呼吸 %1$s · 逗号 %2$d毫秒 · 句号 %3$d毫秒 · 段落 %4$d毫秒 · 页面 %5$s</string>
     <string name="rsvp_punctuation_comma">逗号</string>
     <string name="rsvp_punctuation_dash">破折号</string>
     <string name="rsvp_punctuation_semicolon">分号</string>
@@ -158,18 +158,18 @@
     <string name="rsvp_punctuation_paragraph">段落</string>
     <string name="rsvp_punctuation_page_break_title">分页</string>
     <string name="rsvp_punctuation_page_break_subtitle">在页面和场景边界保留空白帧。</string>
-    <string name="rsvp_pause_scaling_title">停顿缩放</string>
-    <string name="rsvp_pause_scaling_summary">指数 %1$s | 最小 %2$s</string>
+    <string name="rsvp_pause_scaling_title">高速阅读时的停顿</string>
+    <string name="rsvp_pause_scaling_summary">指数 %1$s · 最小 %2$s</string>
     <string name="rsvp_scale_exponent_title">缩放指数</string>
     <string name="rsvp_scale_exponent_subtitle">高速时压缩停顿（下限仍适用）。</string>
     <string name="rsvp_minimum_scale_title">最小缩放</string>
     <string name="rsvp_minimum_scale_subtitle">防止停顿在极端速度下消失。</string>
-    <string name="rsvp_context_shaping_title">语境塑形</string>
-    <string name="rsvp_context_shaping_summary">括号 %1$s | 对话 %2$s</string>
+    <string name="rsvp_context_shaping_title">对话和插入语</string>
+    <string name="rsvp_context_shaping_summary">括号 %1$s · 对话 %2$s</string>
     <string name="rsvp_parentheticals_title">括号</string>
     <string name="rsvp_dialogue_pace_title">对话节奏</string>
     <string name="rsvp_rhythm_title">节奏</string>
-    <string name="rsvp_rhythm_summary">稳定性 %1$s | 从句 %2$s | 单词间隔 %3$s</string>
+    <string name="rsvp_rhythm_summary">稳定性 %1$s · 从句 %2$s · 单词间隔 %3$s</string>
     <string name="rsvp_stability_title">稳定性</string>
     <string name="rsvp_stability_subtitle">越高越灵敏；越低节奏越稳。</string>
     <string name="rsvp_clause_pacing_title">从句节奏</string>
@@ -178,8 +178,8 @@
     <string name="rsvp_clause_strength_subtitle">在从句开始处增加停顿（仅在启用从句节奏时）。</string>
     <string name="rsvp_phrase_chunking_title">短语分块</string>
     <string name="rsvp_phrase_chunking_subtitle">显示 2 词短单元以减少闪烁。</string>
-    <string name="rsvp_display_details_title">显示细节</string>
-    <string name="rsvp_display_details_summary">%1$s | %2$s | 偏置 %3$s/%4$s</string>
+    <string name="rsvp_display_details_title">字体和位置</string>
+    <string name="rsvp_display_details_summary">%1$s · %2$s · 偏置 %3$s/%4$s</string>
     <string name="rsvp_font_title">字体</string>
     <string name="rsvp_weight_title">字重</string>
     <string name="rsvp_font_family_inter">无衬线 1</string>
@@ -217,6 +217,8 @@
     <string name="blink_mode_adaptive">开启</string>
     <string name="blink_mode_subtle_description">切换时短暂调暗单词。重复词之间显示短暂空白，上下文保持稳定。</string>
 
+    <string name="settings_on">开启</string>
+    <string name="settings_off">关闭</string>
     <string name="settings_title">设置</string>
     <string name="settings_language_title">语言</string>
     <string name="settings_language_system_default">系统默认</string>
@@ -428,7 +430,7 @@
     <string name="reader_start_timed_reading_action">从焦点词开始%1$s</string>
     <string name="bionic_quick_settings_title">仿生阅读</string>
     <string name="bionic_settings_title">仿生阅读</string>
-    <string name="settings_bionic_subtitle">阅读窗格、注视点和移动焦点</string>
+    <string name="settings_bionic_subtitle">加粗词首和移动高亮</string>
     <string name="bionic_experimental_label">实验性功能</string>
     <string name="bionic_settings_explanation">仿生阅读会在屏幕上保持一块稳定的文本，将每个词的开头部分加粗，并让一个按 RSVP 节奏移动的高亮在文本块中前进。</string>
     <string name="bionic_uses_rsvp_timing">播放速度、短语分组、标点停顿和自适应节奏均取自 RSVP 设置。</string>
