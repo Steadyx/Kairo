@@ -2,15 +2,11 @@
 
 package com.kairo.reader.ui.settings
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,13 +44,7 @@ fun BionicSettingsScreen(
         title = stringResource(R.string.bionic_settings_title),
         onBack = onBack,
     ) { modifier ->
-        Column(
-            modifier =
-            modifier
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        SearchableSettingsContent(page = SettingsSearchPage.BIONIC, modifier = modifier) {
             BionicExperimentalCard()
             BionicSettingsContent(
                 preferences = preferences,
@@ -138,8 +128,8 @@ fun BionicSettingsContent(
 private fun BionicExperimentalCard() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
