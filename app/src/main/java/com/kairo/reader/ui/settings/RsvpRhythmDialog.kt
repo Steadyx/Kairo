@@ -3,18 +3,20 @@ package com.kairo.reader.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,12 +31,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -125,16 +125,10 @@ private fun RsvpRhythmChoiceRow(
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (choice in RsvpRhythmChoice.entries) {
                 if (choice == RsvpRhythmChoice.KEEP && saved != RsvpRhythmChoice.KEEP) continue
-                FilterChip(
+                RsvpChoiceChip(
                     selected = selected == choice,
                     onClick = { onChoose(choice) },
                     label = { Text(stringResource(choiceTitle(aspect, choice))) },
-                    leadingIcon = if (selected == choice) {
-                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
-                    } else {
-                        null
-                    },
-                    modifier = Modifier.semantics { role = Role.RadioButton },
                 )
             }
         }
@@ -142,9 +136,10 @@ private fun RsvpRhythmChoiceRow(
 }
 
 @Composable
-private fun RsvpRhythmPreviewControls(
+internal fun RsvpRhythmPreviewControls(
     state: RsvpSettingsState,
     config: RsvpConfig,
+    estimatedPace: String? = null,
 ) {
     var previewVisible by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
@@ -172,16 +167,30 @@ private fun RsvpRhythmPreviewControls(
             onFinished = { playing = false },
         )
     }
-    TextButton(onClick = {
-        if (playing) {
-            playing = false
-        } else {
-            previewVisible = true
-            playing = true
-            request++
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (estimatedPace != null) {
+            Text(estimatedPace, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }) {
-        Text(stringResource(if (playing) R.string.rsvp_rhythm_stop else R.string.rsvp_rhythm_preview))
+        FilledTonalButton(
+            onClick = {
+                if (playing) {
+                    playing = false
+                    previewVisible = false
+                } else {
+                    previewVisible = true
+                    playing = true
+                    request++
+                }
+            },
+        ) {
+            Icon(if (playing) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(if (playing) R.string.rsvp_rhythm_stop else R.string.rsvp_rhythm_preview))
+        }
     }
 }
 
