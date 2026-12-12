@@ -1,9 +1,14 @@
 package com.kairo.reader.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.kairo.reader.R
 import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.model.RsvpConfigConstraints as Constraints
@@ -20,7 +25,6 @@ import kotlin.math.roundToInt
 internal fun RsvpReadingBasics(
     state: RsvpSettingsState,
     actions: RsvpSettingsActions,
-    estimatedPace: String,
 ) {
     val resources = LocalResources.current
     val config = state.config
@@ -37,10 +41,9 @@ internal fun RsvpReadingBasics(
                 ),
             )
         }
-    SettingsCard(title = stringResource(R.string.rsvp_quick_tune_title)) {
+    Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DeferredSliderRow(
             title = stringResource(R.string.rsvp_reading_speed_title),
-            subtitle = estimatedPace,
             valueLabel = {
                 resources.getString(
                     R.string.rsvp_reading_speed_indicator,
@@ -70,6 +73,14 @@ internal fun RsvpReadingBasics(
             },
             valueRange = RsvpSpeedControl.MIN_SPEED..RsvpSpeedControl.MAX_SPEED,
         )
+        RsvpWordsAtOnceSelector(config, actions.onConfigChange)
+        DeferredSliderRow(
+            title = stringResource(R.string.rsvp_text_size_title),
+            valueLabel = { resources.getString(R.string.format_sp, it.toInt()) },
+            rawValue = state.fontSizeSp,
+            onCommit = { actions.onFontSizeChange(it.coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP)) },
+            valueRange = MIN_FONT_SIZE_SP..MAX_FONT_SIZE_SP,
+        )
         DeferredSliderRow(
             title = stringResource(R.string.rsvp_difficult_word_support_title),
             subtitle = stringResource(R.string.rsvp_difficult_word_support_subtitle),
@@ -90,14 +101,6 @@ internal fun RsvpReadingBasics(
                 }
             },
             valueRange = 0f..(Constraints.MAX_DIFFICULT_WORD_SUPPORT * Constraints.PERCENT_SCALE).toFloat(),
-        )
-        RsvpWordsAtOnceSelector(config, actions.onConfigChange)
-        DeferredSliderRow(
-            title = stringResource(R.string.rsvp_text_size_title),
-            valueLabel = { resources.getString(R.string.format_sp, it.toInt()) },
-            rawValue = state.fontSizeSp,
-            onCommit = { actions.onFontSizeChange(it.coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP)) },
-            valueRange = MIN_FONT_SIZE_SP..MAX_FONT_SIZE_SP,
         )
     }
 }
@@ -142,7 +145,7 @@ internal fun RsvpDisplaySettings(state: RsvpSettingsState, actions: RsvpSettings
                             Constraints.MIN_TEXT_BRIGHTNESS.toFloat(),
                             Constraints.MAX_TEXT_BRIGHTNESS.toFloat(),
                         ) * Constraints.PERCENT_SCALE
-                        ).toInt(),
+                        ).roundToInt(),
                 )
             },
             rawValue =

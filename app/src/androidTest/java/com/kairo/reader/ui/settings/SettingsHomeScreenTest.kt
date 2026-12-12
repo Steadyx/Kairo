@@ -25,6 +25,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kairo.reader.BuildConfig
 import com.kairo.reader.R
 import com.kairo.reader.TestActivity
+import com.kairo.reader.core.model.UserPreferences
 import com.kairo.reader.ui.theme.KairoTheme
 import com.kairo.reader.ui.tutorial.StartingTutorialOverlayState
 import com.kairo.reader.ui.tutorial.StartingTutorialTargetIds
@@ -39,6 +40,25 @@ import org.junit.runner.RunWith
 class SettingsHomeScreenTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<TestActivity>()
+
+    @Test
+    fun homeReflectsCurrentProfileAndFocusState() {
+        val prefs = mutableStateOf(UserPreferences())
+        composeRule.setContent {
+            KairoTheme { SettingsHomeScreen(actions = settingsHomeActions(), preferences = prefs.value) }
+        }
+        fun row(id: Int) = composeRule.onNodeWithText(composeRule.activity.getString(id))
+        row(R.string.rsvp_profile_balanced).assertHasClickAction()
+        row(R.string.settings_off).assertHasClickAction()
+        composeRule.runOnIdle {
+            prefs.value = prefs.value.copy(
+                rsvpConfig = prefs.value.rsvpConfig.copy(longWordChars = prefs.value.rsvpConfig.longWordChars + 1),
+                focusModeEnabled = true,
+            )
+        }
+        row(R.string.rsvp_profile_custom).assertHasClickAction()
+        row(R.string.settings_on).assertHasClickAction()
+    }
 
     @Test
     fun themeRowOpensDedicatedStudio() {

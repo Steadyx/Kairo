@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,14 +22,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -143,7 +142,6 @@ internal fun BoxScope.RsvpTopBar(
                     finishPositioning(context, resumeIfWasPlaying = true)
                 } else {
                     runtime.showQuickSettings = !runtime.showQuickSettings
-                    if (runtime.showQuickSettings) runtime.showControls = false
                 }
             },
             modifier = settingsModifier,
@@ -158,27 +156,15 @@ private fun RsvpTopIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    IconButton(
+    FilledTonalIconButton(
         onClick = onClick,
-        modifier =
-        modifier
-            .size(TOP_BAR_BUTTON_SIZE)
-            .clip(CircleShape)
-            .background(
-                MaterialTheme.colorScheme.surface.copy(alpha = TOP_BAR_BUTTON_BACKGROUND_ALPHA),
-            )
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = TOP_BAR_BUTTON_BORDER_ALPHA),
-                shape = CircleShape,
-            ),
+        modifier = modifier.size(48.dp),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ),
     ) {
-        Icon(
-            imageVector,
-            contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onBackground.copy(alpha = TOP_BAR_ICON_ALPHA),
-            modifier = Modifier.size(TOP_BAR_ICON_SIZE),
-        )
+        Icon(imageVector, contentDescription = contentDescription, modifier = Modifier.size(24.dp))
     }
 }
 
@@ -250,7 +236,7 @@ internal fun BoxScope.RsvpTempoIndicator(
                     MaterialTheme.colorScheme.primaryContainer.copy(
                         alpha = INDICATOR_BACKGROUND_ALPHA,
                     ),
-                    RoundedCornerShape(INDICATOR_CORNER_RADIUS),
+                    MaterialTheme.shapes.large,
                 ).padding(
                     horizontal = INDICATOR_PADDING_HORIZONTAL,
                     vertical = INDICATOR_PADDING_VERTICAL,
@@ -290,7 +276,7 @@ internal fun BoxScope.RsvpFontSizeIndicator(context: RsvpUiContext) {
                     MaterialTheme.colorScheme.surfaceVariant.copy(
                         alpha = INDICATOR_BACKGROUND_ALPHA,
                     ),
-                    RoundedCornerShape(INDICATOR_CORNER_RADIUS),
+                    MaterialTheme.shapes.large,
                 ).padding(
                     horizontal = INDICATOR_PADDING_HORIZONTAL,
                     vertical = INDICATOR_PADDING_VERTICAL,
@@ -327,7 +313,7 @@ internal fun BoxScope.RsvpPositioningIndicator(context: RsvpUiContext) {
                     MaterialTheme.colorScheme.surfaceVariant.copy(
                         alpha = INDICATOR_BACKGROUND_ALPHA,
                     ),
-                    RoundedCornerShape(INDICATOR_CORNER_RADIUS),
+                    MaterialTheme.shapes.large,
                 ).clickable { finishPositioning(context, resumeIfWasPlaying = true) }
                 .padding(
                     horizontal = POSITIONING_INDICATOR_PADDING_HORIZONTAL,
@@ -364,7 +350,7 @@ internal fun BoxScope.RsvpScrubTargetIndicator(context: RsvpUiContext) {
                 .padding(top = topPadding)
                 .background(
                     MaterialTheme.colorScheme.secondaryContainer.copy(alpha = INDICATOR_BACKGROUND_ALPHA),
-                    RoundedCornerShape(INDICATOR_CORNER_RADIUS),
+                    MaterialTheme.shapes.large,
                 ).padding(
                     horizontal = INDICATOR_PADDING_HORIZONTAL,
                     vertical = INDICATOR_PADDING_VERTICAL,

@@ -1,5 +1,6 @@
 package com.kairo.reader.ui.rsvp
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,6 +43,7 @@ internal enum class RsvpDragAxis { NONE, HORIZONTAL, VERTICAL }
 
 internal class RsvpRuntimeState(
     private val onPlaybackStateChanged: (isPlaying: Boolean, completed: Boolean) -> Unit = { _, _ -> },
+    controlsState: MutableState<Boolean> = mutableStateOf(false),
     private val monotonicTimeMs: () -> Long = { System.nanoTime() / NANOS_PER_MILLISECOND },
 ) {
     var currentTempoMsPerWord by mutableLongStateOf(0L)
@@ -101,8 +103,9 @@ internal class RsvpRuntimeState(
             playbackCompleted = value
             onPlaybackStateChanged(playbackIsPlaying, playbackCompleted)
         }
-    var showControls by mutableStateOf(false)
+    var showControls by controlsState
     var showQuickSettings by mutableStateOf(false)
+    val controlsVisible: Boolean get() = showControls && !showQuickSettings
     var isAdjustingPosition by mutableStateOf(false)
     var isPositioningMode by mutableStateOf(false)
     var dragStartBias by mutableFloatStateOf(ZERO_FLOAT)

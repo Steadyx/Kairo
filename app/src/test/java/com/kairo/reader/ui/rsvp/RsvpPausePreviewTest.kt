@@ -1,7 +1,6 @@
 package com.kairo.reader.ui.rsvp
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RsvpPausePreviewTest {
@@ -55,60 +54,25 @@ class RsvpPausePreviewTest {
     }
 
     @Test
-    fun reservesControlsInsetWhenLargeOrpWouldHitPausePanel() {
-        val reserveInset =
-            shouldReserveControlsChromeInset(
-                viewportHeightPx = 800f,
-                controlsHeightPx = 424f,
-                orpCenterY = 500f,
-                orpBandHalfHeightPx = 60f,
-                clearancePx = 18f,
-            )
-
-        assertEquals(true, reserveInset)
+    fun largeWordEndsAboveTheMeasuredPanel() {
+        assertEquals(238, resolveFocusTop(viewport = 800, controls = 424, word = 120, bias = 0.25f, clearance = 18))
     }
 
     @Test
-    fun doesNotReserveControlsInsetWhenOrpIsComfortablyAbovePausePanel() {
-        val reserveInset =
-            shouldReserveControlsChromeInset(
-                viewportHeightPx = 800f,
-                controlsHeightPx = 424f,
-                orpCenterY = 280f,
-                orpBandHalfHeightPx = 48f,
-                clearancePx = 18f,
-            )
-
-        assertEquals(false, reserveInset)
+    fun pausingDoesNotMoveAWordAlreadyClearOfTheControls() {
+        val playing = resolveFocusTop(viewport = 800, controls = 0, word = 96, bias = -0.3f, clearance = 18)
+        assertEquals(246, playing)
+        assertEquals(playing, resolveFocusTop(viewport = 800, controls = 424, word = 96, bias = -0.3f, clearance = 18))
     }
 
     @Test
-    fun reservesControlsInsetForCompactLandscapeWhenDefaultOrpWouldOverlapControls() {
-        val reserveInset =
-            shouldReserveControlsChromeInset(
-                viewportHeightPx = 320f,
-                controlsHeightPx = 244f,
-                orpCenterY = 136f,
-                orpBandHalfHeightPx = 42f,
-                clearancePx = 18f,
-            )
-
-        assertEquals(true, reserveInset)
+    fun shortLandscapeNeverMovesTheWordPastTheTop() {
+        assertEquals(0, resolveFocusTop(viewport = 320, controls = 244, word = 84, bias = -0.15f, clearance = 18))
     }
 
     @Test
-    fun resolvesPartialControlsInsetInsteadOfJumpingByFullPanelHeight() {
-        val insetPx =
-            resolveControlsChromeInsetPx(
-                viewportHeightPx = 800f,
-                controlsHeightPx = 424f,
-                orpCenterY = 360f,
-                orpBandHalfHeightPx = 48f,
-                verticalBias = 0.25f,
-                clearancePx = 18f,
-            )
-
-        assertEquals(80f, insetPx, 0.001f)
-        assertTrue(insetPx < 424f)
+    fun lowerPositionMovesOnlyEnoughToClearTheControls() {
+        val top = resolveFocusTop(viewport = 800, controls = 424, word = 96, bias = 0.25f, clearance = 18)
+        assertEquals(800 - 424 - 18, top + 96)
     }
 }

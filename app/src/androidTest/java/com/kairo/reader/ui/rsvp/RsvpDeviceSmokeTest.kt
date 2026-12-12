@@ -57,11 +57,13 @@ class RsvpDeviceSmokeTest {
             return assertIsDisplayed()
         }
 
+        capture("quick-settings")
         for (title in listOf(R.string.rsvp_reading_speed_title, R.string.rsvp_text_size_title)) {
-            composeRule.onNodeWithContentDescription(resources.getString(title)).reveal().assertIsEnabled()
+            row(title).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(resources.getString(title)).assertIsDisplayed().assertIsEnabled()
         }
         row(R.string.rsvp_positioning_mode_title).assertDoesNotExist()
-        row(R.string.rsvp_quick_appearance_title).reveal().performClick()
+        row(R.string.rsvp_quick_appearance_title).assertIsDisplayed().performClick()
         row(R.string.rsvp_positioning_mode_title).reveal()
         row(R.string.rsvp_settings_title).reveal().performClick()
         row(R.string.rsvp_words_at_once_title).reveal()
