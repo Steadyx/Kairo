@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItemDefaults
@@ -43,9 +46,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kairo.reader.BuildConfig
 import com.kairo.reader.R
+import com.kairo.reader.core.model.UserPreferences
 import com.kairo.reader.ui.tutorial.StartingTutorialOverlay
 import com.kairo.reader.ui.tutorial.StartingTutorialOverlayState
 import com.kairo.reader.ui.tutorial.StartingTutorialTargetIds
@@ -73,6 +79,7 @@ data class SettingsTutorialActions(val onNext: () -> Unit = {}, val onPrevious: 
 @Composable
 fun SettingsHomeScreen(
     actions: SettingsHomeActions,
+    preferences: UserPreferences = UserPreferences(),
     tutorialState: StartingTutorialOverlayState? = null,
     tutorialActions: SettingsTutorialActions = SettingsTutorialActions(),
 ) {
@@ -109,7 +116,7 @@ fun SettingsHomeScreen(
             onBack = actions.onClose,
             maxContentWidth = 1040.dp,
         ) { modifier ->
-            Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(modifier = modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (tutorialState == null) {
                     SettingsSearchField(query, onQueryChange = { query = it })
                 }
@@ -126,9 +133,9 @@ fun SettingsHomeScreen(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
-                        SettingsHomeRows(actions, languageLabel, tutorialTargets, tutorialTargetRequesters)
+                        SettingsHomeRows(actions, preferences, languageLabel, tutorialTargets, tutorialTargetRequesters)
                         TextButton(onClick = { showResetConfirmation = true }) {
-                            Text(stringResource(R.string.settings_reset_defaults))
+                            Text(stringResource(R.string.settings_reset_defaults), color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -158,15 +165,22 @@ fun SettingsHomeScreen(
 @Composable
 private fun SettingsHomeRows(
     actions: SettingsHomeActions,
+    preferences: UserPreferences,
     languageLabel: String,
     tutorialTargets: MutableMap<String, Rect>,
     tutorialTargetRequesters: Map<String, BringIntoViewRequester>,
 ) {
+    val profile = resolveRsvpProfileSelectionState(
+        preferences.rsvpSelectedProfileId,
+        preferences.rsvpCustomProfiles,
+        preferences.rsvpConfig,
+    )
     val rows =
         listOfNotNull(
             SettingsHomeRow(
                 title = stringResource(R.string.theme_settings_title),
                 subtitle = stringResource(R.string.theme_settings_subtitle),
+                value = stringResource(readerThemeLabelRes(preferences.readerTheme)),
                 icon = Icons.Default.Palette,
                 targetId = StartingTutorialTargetIds.SETTINGS_THEME,
                 onClick = actions.onOpenTheme,
@@ -181,6 +195,8 @@ private fun SettingsHomeRows(
             SettingsHomeRow(
                 title = stringResource(R.string.rsvp_settings_title),
                 subtitle = stringResource(R.string.settings_rsvp_subtitle),
+                value = profile.selectedCustom?.name
+                    ?: stringResource(profile.selectedBuiltIn?.let(::rsvpProfileNameRes) ?: R.string.rsvp_profile_custom),
                 icon = Icons.Default.Speed,
                 reading = true,
                 targetId = StartingTutorialTargetIds.SETTINGS_RSVP,
@@ -189,6 +205,7 @@ private fun SettingsHomeRows(
             SettingsHomeRow(
                 title = stringResource(R.string.bionic_settings_title),
                 subtitle = stringResource(R.string.settings_bionic_subtitle),
+                value = stringResource(R.string.format_sp, preferences.bionicReading.fontSizeSp.toInt()),
                 icon = Icons.Default.AutoStories,
                 reading = true,
                 onClick = actions.onOpenBionic,
@@ -196,6 +213,7 @@ private fun SettingsHomeRows(
             SettingsHomeRow(
                 title = stringResource(R.string.reader_settings_title),
                 subtitle = stringResource(R.string.reader_settings_subtitle),
+                value = stringResource(R.string.format_sp, preferences.readerFontSizeSp.toInt()),
                 icon = Icons.AutoMirrored.Filled.MenuBook,
                 reading = true,
                 targetId = StartingTutorialTargetIds.SETTINGS_READER,
@@ -204,6 +222,7 @@ private fun SettingsHomeRows(
             SettingsHomeRow(
                 title = stringResource(R.string.focus_settings_title),
                 subtitle = stringResource(R.string.focus_settings_subtitle),
+                value = stringResource(if (preferences.focusModeEnabled) R.string.settings_on else R.string.settings_off),
                 icon = Icons.Default.CenterFocusStrong,
                 reading = true,
                 targetId = StartingTutorialTargetIds.SETTINGS_FOCUS,
@@ -235,7 +254,7 @@ private fun SettingsHomeRows(
             SettingsHomeRow(
                 title = stringResource(R.string.settings_starting_tutorial_title),
                 subtitle = stringResource(R.string.settings_starting_tutorial_subtitle),
-                icon = Icons.Default.Info,
+                icon = Icons.Default.School,
                 targetId = StartingTutorialTargetIds.SETTINGS_TUTORIAL,
                 onClick = actions.onOpenStartingTutorial,
             ),
@@ -254,8 +273,9 @@ private fun SettingsHomeRows(
                 }
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column {
                 SettingsHomeGroup(R.string.settings_group_reading, readingRows, tutorialTargets, tutorialTargetRequesters)
+                Spacer(Modifier.height(20.dp))
                 SettingsHomeGroup(R.string.settings_group_app, appRows, tutorialTargets, tutorialTargetRequesters)
             }
         }
@@ -271,9 +291,9 @@ private fun SettingsHomeGroup(
 ) {
     Text(
         stringResource(titleRes),
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, bottom = 12.dp),
+        modifier = Modifier.semantics { heading() }.padding(start = 4.dp, bottom = 8.dp),
     )
     Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
         rows.forEachIndexed { index, row ->
@@ -288,6 +308,7 @@ private fun SettingsHomeGroup(
                 index = index,
                 count = rows.size,
                 title = row.title,
+                value = row.value,
                 subtitle = row.subtitle,
                 icon = row.icon,
                 onClick = row.onClick,
@@ -301,6 +322,7 @@ private data class SettingsHomeRow(
     val title: String,
     val subtitle: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val value: String? = null,
     val reading: Boolean = false,
     val targetId: String? = null,
     val onClick: () -> Unit,
@@ -327,7 +349,7 @@ private fun ResetSettingsDialog(
         text = { Text(stringResource(R.string.settings_reset_confirm_message)) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.settings_reset_defaults))
+                Text(stringResource(R.string.settings_reset_defaults), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
