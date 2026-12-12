@@ -6,9 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,15 +21,19 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -43,19 +45,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kairo.reader.R
-import com.kairo.reader.core.model.nearestWordIndex
 
-private data class PausedPreviewContent(val paragraph: AnnotatedString, val focusWord: String,)
+private const val LARGE_FONT_SCALE = 1.4f
 
 /** [controlsModifier] targets the tutorial-highlighted playback row inside the controls panel. */
 @Suppress("ModifierParameter")
@@ -63,397 +66,132 @@ private data class PausedPreviewContent(val paragraph: AnnotatedString, val focu
 internal fun BoxScope.RsvpBottomControls(
     context: RsvpUiContext,
     speedIndicatorText: String,
+    onHeightChanged: (Int) -> Unit,
     controlsModifier: Modifier = Modifier,
 ) {
     val runtime = context.runtime
-
     AnimatedVisibility(
-        visible = runtime.showControls,
+        visible = runtime.controlsVisible,
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
         BoxWithConstraints(
-            modifier =
-            Modifier
-                .fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().onSizeChanged { onHeightChanged(it.height) }
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(CONTROLS_OUTER_PADDING),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val compactLandscape = maxWidth > maxHeight && maxHeight <= 480.dp
-            if (compactLandscape) {
-                RsvpCompactBottomControls(
-                    context = context,
-                    speedText = speedIndicatorText,
-                    controlsModifier = controlsModifier,
+            val wide = maxWidth >= 540.dp && maxWidth > maxHeight
+            val compact = wide || maxHeight < 620.dp || LocalDensity.current.fontScale > LARGE_FONT_SCALE
+            val panel = Modifier.widthIn(max = if (wide) 880.dp else 600.dp).fillMaxWidth()
+                .clip(MaterialTheme.shapes.extraLarge)
+                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 8.dp else 14.dp)
+            val preview = if (shouldShowPausePreview(
+                    isPlaying = runtime.isPlaying,
+                    showControls = runtime.showControls,
+                    showQuickSettings = runtime.showQuickSettings,
+                    isExiting = runtime.isExiting,
                 )
-            } else {
-                RsvpDefaultBottomControls(
-                    context = context,
-                    speedText = speedIndicatorText,
-                    controlsModifier = controlsModifier,
-                )
-            }
-        }
-    }
-}
-
-/** [controlsModifier] is forwarded to the playback row rather than this panel's root column. */
-@Suppress("ModifierParameter")
-@Composable
-private fun RsvpDefaultBottomControls(
-    context: RsvpUiContext,
-    speedText: String,
-    controlsModifier: Modifier,
-) {
-    val runtime = context.runtime
-    val progress = rememberRsvpProgress(context)
-    val previewContent = rememberPausedPreviewContent(context, compact = false)
-    Column(
-        modifier =
-        Modifier
-            .widthIn(max = CONTROLS_MAX_WIDTH)
-            .fillMaxWidth(CONTROLS_WIDTH_FRACTION)
-            .clip(RoundedCornerShape(CONTROLS_CORNER_RADIUS))
-            .background(
-                MaterialTheme.colorScheme.surface.copy(alpha = CONTROLS_BACKGROUND_ALPHA),
-            )
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CONTROLS_BORDER_ALPHA),
-                shape = RoundedCornerShape(CONTROLS_CORNER_RADIUS),
-            )
-            .padding(CONTROLS_PADDING),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (
-            previewContent != null &&
-            shouldShowPausePreview(
-                isPlaying = runtime.isPlaying,
-                showControls = runtime.showControls,
-                showQuickSettings = runtime.showQuickSettings,
-                isExiting = runtime.isExiting,
-            )
-        ) {
-            RsvpPausedPreview(
-                content = previewContent,
-                context = context,
-                compact = false,
-            )
-            Spacer(modifier = Modifier.height(PAUSE_PREVIEW_BOTTOM_SPACING))
-        }
-        RsvpSentenceReplayAction(context)
-        RsvpControlsProgress(context)
-        Spacer(modifier = Modifier.height(CONTROLS_SPACER))
-        RsvpPlaybackControlsRow(
-            context = context,
-            modifier = controlsModifier,
-        )
-        Spacer(modifier = Modifier.height(CONTROLS_SPACER))
-        RsvpPlaybackInfoPills(
-            progressText =
-            stringResource(
-                R.string.rsvp_frame_progress,
-                progress.currentWord,
-                progress.totalWords,
-            ),
-            speedText = speedText,
-        )
-        Spacer(modifier = Modifier.height(CONTROLS_HINT_SPACER))
-        Text(
-            stringResource(R.string.rsvp_tap_to_resume),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = RESUME_TEXT_ALPHA),
-        )
-    }
-}
-
-/** [controlsModifier] is forwarded to the playback row rather than this panel's root column. */
-@Suppress("ModifierParameter")
-@Composable
-private fun RsvpCompactBottomControls(
-    context: RsvpUiContext,
-    speedText: String,
-    controlsModifier: Modifier,
-) {
-    val runtime = context.runtime
-    val progress = rememberRsvpProgress(context)
-    val previewContent = rememberPausedPreviewContent(context, compact = true)
-    Column(
-        modifier =
-        Modifier
-            .widthIn(max = CONTROLS_MAX_WIDTH)
-            .fillMaxWidth(COMPACT_CONTROLS_WIDTH_FRACTION)
-            .clip(RoundedCornerShape(CONTROLS_CORNER_RADIUS))
-            .background(
-                MaterialTheme.colorScheme.surface.copy(alpha = CONTROLS_BACKGROUND_ALPHA),
-            )
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = CONTROLS_BORDER_ALPHA),
-                shape = RoundedCornerShape(CONTROLS_CORNER_RADIUS),
-            )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (
-            previewContent != null &&
-            shouldShowPausePreview(
-                isPlaying = runtime.isPlaying,
-                showControls = runtime.showControls,
-                showQuickSettings = runtime.showQuickSettings,
-                isExiting = runtime.isExiting,
-            )
-        ) {
-            RsvpPausedPreview(
-                content = previewContent,
-                context = context,
-                compact = true,
-            )
-            Spacer(modifier = Modifier.height(PAUSE_PREVIEW_COMPACT_BOTTOM_SPACING))
-        }
-        RsvpSentenceReplayAction(context)
-        RsvpControlsProgress(context)
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RsvpPlaybackControlsRow(
-                context = context,
-                compact = true,
-                modifier = controlsModifier,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                RsvpPlaybackInfoPills(
-                    progressText =
-                    stringResource(
-                        R.string.rsvp_frame_progress,
-                        progress.currentWord,
-                        progress.totalWords,
-                    ),
-                    speedText = speedText,
-                    compact = true,
-                )
-                Text(
-                    stringResource(R.string.rsvp_tap_to_resume),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = RESUME_TEXT_ALPHA),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                rememberPausedPreviewContent(context)
+            } else {
+                null
+            }
+            if (wide) {
+                Row(panel, horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        RsvpPassage(context, preview, compact = true)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        RsvpTransport(context, speedIndicatorText, compact = true, modifier = controlsModifier)
+                    }
+                }
+            } else {
+                Column(panel, verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 18.dp)) {
+                    RsvpPassage(context, preview, compact)
+                    RsvpTransport(context, speedIndicatorText, compact, controlsModifier)
+                }
             }
         }
     }
 }
 
-private const val COMPACT_CONTROLS_WIDTH_FRACTION = 0.88f
+@Composable
+private fun RsvpPassage(context: RsvpUiContext, preview: AnnotatedString?, compact: Boolean) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Filled.MenuBook, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(
+            stringResource(R.string.reader_chapter_title, context.state.book.chapterIndex + 1),
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        val replay = stringResource(R.string.rsvp_replay_sentence)
+        if (LocalDensity.current.fontScale > LARGE_FONT_SCALE) {
+            IconButton(onClick = { replaySentence(context) }) {
+                Icon(Icons.Default.Replay, replay, tint = MaterialTheme.colorScheme.primary)
+            }
+        } else {
+            TextButton(onClick = { replaySentence(context) }) {
+                Icon(Icons.Default.Replay, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(replay)
+            }
+        }
+    }
+    if (preview != null) {
+        RsvpPausePreviewContextText(preview, context, compact)
+    }
+}
 
 @Composable
-private fun rememberPausedPreviewContent(
-    context: RsvpUiContext,
-    compact: Boolean,
-): PausedPreviewContent? {
+private fun rememberPausedPreviewContent(context: RsvpUiContext): AnnotatedString? {
     if (context.presentationMode != ReadingPresentationMode.RSVP) return null
-    val runtime = context.runtime
     val tokens = context.state.book.tokens
     if (tokens.isEmpty()) return null
-
-    val currentIndex =
-        resolveCurrentTokenIndex(
-            context.frameState.frames,
-            runtime.frameIndex,
-            context.state.book.startIndex,
-        )
-    val highlightIndex =
-        remember(tokens, currentIndex) {
-            tokens.nearestWordIndex(currentIndex)
-        }
-    val focusWord = tokens.getOrNull(highlightIndex)?.text.orEmpty()
-    val paragraph =
-        remember(tokens, highlightIndex) {
-            resolveRsvpParagraph(tokens, highlightIndex)
-        } ?: return null
-    val highlightStyle =
-        SpanStyle(
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.SemiBold,
-            background = MaterialTheme.colorScheme.primary.copy(alpha = PAUSE_PREVIEW_HIGHLIGHT_BACKGROUND_ALPHA),
-        )
-
-    return remember(paragraph, highlightIndex, highlightStyle, focusWord, compact) {
-        PausedPreviewContent(
-            paragraph =
-            buildRsvpParagraphAnnotatedText(
-                paragraph = paragraph,
-                highlightIndex = highlightIndex,
-                highlightStyle = highlightStyle,
-                maxWords =
-                if (compact) {
-                    PAUSE_PREVIEW_COMPACT_WINDOW_WORDS
-                } else {
-                    PARAGRAPH_PREVIEW_WINDOW_WORDS
-                },
-                highlightWindowFraction = PAUSE_PREVIEW_HIGHLIGHT_FRACTION,
+    val index = currentResumePoint(context).tokenIndex
+    val colors = MaterialTheme.colorScheme
+    return remember(tokens, index, colors) {
+        val paragraph = resolveRsvpParagraph(tokens, index) ?: return@remember null
+        buildRsvpParagraphAnnotatedText(
+            paragraph = paragraph,
+            highlightIndex = index,
+            highlightStyle = SpanStyle(
+                color = colors.onPrimaryContainer,
+                fontWeight = FontWeight.SemiBold,
+                background = colors.primaryContainer,
             ),
-            focusWord = focusWord,
+            highlightWindowFraction = PAUSE_PREVIEW_HIGHLIGHT_FRACTION,
         )
     }
 }
 
 @Composable
-private fun RsvpPausedPreview(
-    content: PausedPreviewContent,
-    context: RsvpUiContext,
-    compact: Boolean,
-) {
-    val shape = RoundedCornerShape(PAUSE_PREVIEW_CORNER_RADIUS)
-    val modifier =
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = PAUSE_PREVIEW_SURFACE_ALPHA))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = PAUSE_PREVIEW_BORDER_ALPHA),
-                shape = shape,
-            ).padding(
-                horizontal =
-                if (compact) {
-                    PAUSE_PREVIEW_COMPACT_PADDING_HORIZONTAL
-                } else {
-                    PAUSE_PREVIEW_PADDING_HORIZONTAL
-                },
-                vertical =
-                if (compact) {
-                    PAUSE_PREVIEW_COMPACT_PADDING_VERTICAL
-                } else {
-                    PAUSE_PREVIEW_PADDING_VERTICAL
-                },
-            )
-
-    if (compact) {
-        Row(
-            modifier = modifier,
-            horizontalArrangement = Arrangement.spacedBy(PAUSE_PREVIEW_FOCUS_SPACING),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RsvpPausePreviewFocusWord(
-                focusWord = content.focusWord,
-                context = context,
-                compact = true,
-                modifier =
-                Modifier
-                    .widthIn(
-                        min = PAUSE_PREVIEW_COMPACT_FOCUS_MIN_WIDTH,
-                        max = PAUSE_PREVIEW_COMPACT_FOCUS_MAX_WIDTH,
-                    ),
-            )
-            RsvpPausePreviewContextText(
-                text = content.paragraph,
-                context = context,
-                compact = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    } else {
-        Column(modifier = modifier) {
-            RsvpPausePreviewFocusWord(
-                focusWord = content.focusWord,
-                context = context,
-                compact = false,
-            )
-            Spacer(modifier = Modifier.height(PAUSE_PREVIEW_FOCUS_SPACING))
-            RsvpPausePreviewContextText(
-                text = content.paragraph,
-                context = context,
-                compact = false,
-            )
-        }
-    }
-}
-
-@Composable
-private fun RsvpPausePreviewFocusWord(
-    focusWord: String,
-    context: RsvpUiContext,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun RsvpPausePreviewContextText(text: AnnotatedString, context: RsvpUiContext, compact: Boolean) {
     val runtime = context.runtime
-    val fontSizeSp =
-        if (compact) {
-            (runtime.currentFontSizeSp * PAUSE_PREVIEW_COMPACT_FOCUS_FONT_SCALE)
-                .coerceIn(MIN_PAUSE_PREVIEW_FOCUS_SIZE_SP, MAX_PAUSE_PREVIEW_COMPACT_FOCUS_SIZE_SP)
-        } else {
-            (runtime.currentFontSizeSp * PAUSE_PREVIEW_FOCUS_FONT_SCALE)
-                .coerceIn(MIN_PAUSE_PREVIEW_FOCUS_SIZE_SP, MAX_PAUSE_PREVIEW_FOCUS_SIZE_SP)
-        }
-
-    Text(
-        text = focusWord,
-        style =
-        MaterialTheme.typography.headlineSmall.copy(
-            fontSize = fontSizeSp.sp,
-            fontFamily = resolveFontFamily(runtime.currentFontFamily),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = PAUSE_PREVIEW_FOCUS_ALPHA),
-            lineHeight = (fontSizeSp * 1.08f).sp,
-        ),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
+    val size = (runtime.currentFontSizeSp * PAUSE_PREVIEW_FONT_SCALE)
+        .coerceIn(MIN_PAUSE_PREVIEW_FONT_SIZE_SP, MAX_PAUSE_PREVIEW_FONT_SIZE_SP)
+    val style = MaterialTheme.typography.bodyLarge.copy(
+        fontSize = size.sp,
+        lineHeight = (size * PAUSE_PREVIEW_LINE_HEIGHT_MULTIPLIER).sp,
+        fontFamily = resolveFontFamily(runtime.currentFontFamily),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-@Composable
-private fun RsvpPausePreviewContextText(
-    text: AnnotatedString,
-    context: RsvpUiContext,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val runtime = context.runtime
-    val fontSizeSp =
-        if (compact) {
-            (runtime.currentFontSizeSp * PAUSE_PREVIEW_COMPACT_FONT_SCALE)
-                .coerceIn(MIN_PAUSE_PREVIEW_FONT_SIZE_SP, MAX_PAUSE_PREVIEW_COMPACT_FONT_SIZE_SP)
-        } else {
-            (runtime.currentFontSizeSp * PAUSE_PREVIEW_FONT_SCALE)
-                .coerceIn(MIN_PAUSE_PREVIEW_FONT_SIZE_SP, MAX_PAUSE_PREVIEW_FONT_SIZE_SP)
-        }
-    val lineHeightSp = fontSizeSp * PAUSE_PREVIEW_LINE_HEIGHT_MULTIPLIER
-    val lineCount = if (compact) PAUSE_PREVIEW_COMPACT_LINES else PAUSE_PREVIEW_LINES
-    val previewHeight = with(LocalDensity.current) { lineHeightSp.sp.toDp() * lineCount.toFloat() }
-
-    Box(
-        modifier =
-        modifier
-            .fillMaxWidth()
-            .height(previewHeight)
-            .clipToBounds(),
-        contentAlignment = Alignment.CenterStart,
-    ) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val lines = if (compact) PAUSE_PREVIEW_COMPACT_LINES else PAUSE_PREVIEW_LINES
+        // Measure in the selected font. A fixed word count can clip the highlighted word on narrow screens.
+        val layout = measurer.measure(text, style, constraints = constraints.copy(minHeight = 0))
+        val focusLine = layout.getLineForOffset(text.spanStyles.firstOrNull()?.start ?: 0)
+        val first = (focusLine - (lines - 1) / 2).coerceIn(0, (layout.lineCount - lines).coerceAtLeast(0))
+        val last = (first + lines - 1).coerceAtMost(layout.lineCount - 1)
         Text(
-            text = text,
-            style =
-            MaterialTheme.typography.bodyMedium.copy(
-                fontSize = fontSizeSp.sp,
-                fontFamily = resolveFontFamily(runtime.currentFontFamily),
-                fontWeight = FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = PAUSE_PREVIEW_TEXT_ALPHA),
-                lineHeight = lineHeightSp.sp,
-            ),
-            overflow = TextOverflow.Clip,
-            maxLines = lineCount,
-            minLines = lineCount,
-            modifier = Modifier.fillMaxWidth(),
+            text.subSequence(layout.getLineStart(first), layout.getLineEnd(last, visibleEnd = true)),
+            style = style,
+            modifier = Modifier.fillMaxWidth().testTag("rsvp-pause-preview"),
         )
     }
 }
@@ -470,90 +208,58 @@ internal fun shouldShowPausePreview(
         !showQuickSettings
 
 @Composable
-private fun RsvpPlaybackInfoPills(
-    progressText: String,
+private fun RsvpTransport(
+    context: RsvpUiContext,
     speedText: String,
-    compact: Boolean = false,
+    compact: Boolean,
+    modifier: Modifier,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else CONTROLS_INFO_SPACING),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RsvpPlaybackInfoPill(
-            label = stringResource(R.string.rsvp_playback_position_label),
-            value = progressText,
-            modifier = Modifier.weight(1f),
-            compact = compact,
-        )
-        RsvpPlaybackInfoPill(
-            label = stringResource(R.string.rsvp_playback_speed_label),
-            value = speedText,
-            modifier = Modifier.weight(1f),
-            compact = compact,
-        )
-    }
-}
-
-@Composable
-private fun RsvpPlaybackInfoPill(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    compact: Boolean = false,
-) {
+    val progress = rememberRsvpProgress(context)
     Column(
-        modifier =
-        modifier
-            .clip(RoundedCornerShape(CONTROLS_INFO_PILL_CORNER_RADIUS))
-            .background(
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = CONTROLS_PILL_BACKGROUND_ALPHA),
-            )
-            .padding(
-                horizontal =
-                if (compact) {
-                    10.dp
-                } else {
-                    CONTROLS_INFO_PILL_PADDING_HORIZONTAL
-                },
-                vertical =
-                if (compact) {
-                    6.dp
-                } else {
-                    CONTROLS_INFO_PILL_PADDING_VERTICAL
-                },
-            ),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = CONTROLS_PILL_LABEL_ALPHA),
+        LinearProgressIndicator(
+            progress = { progress.fraction },
+            modifier = Modifier.fillMaxWidth().height(5.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RsvpReadout(
+                label = stringResource(R.string.rsvp_playback_position_label),
+                value = stringResource(R.string.rsvp_frame_progress, progress.currentWord, progress.totalWords),
+                modifier = Modifier.weight(1f),
+                alignment = Alignment.Start,
+            )
+            RsvpReadout(
+                label = stringResource(R.string.rsvp_playback_speed_label),
+                value = speedText,
+                modifier = Modifier.weight(1f),
+                alignment = Alignment.End,
+            )
+        }
+        RsvpPlaybackControlsRow(context, modifier = modifier, compact = compact)
         Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = CONTROLS_PILL_VALUE_ALPHA),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            stringResource(R.string.rsvp_tap_to_resume),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
 @Composable
-private fun RsvpControlsProgress(context: RsvpUiContext) {
-    val progress = rememberRsvpProgress(context).fraction
-
-    LinearProgressIndicator(
-        progress = { progress },
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(CONTROLS_PROGRESS_CORNER_RADIUS))
-            .height(CONTROLS_PROGRESS_HEIGHT),
-        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
-        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = PROGRESS_TRACK_ALPHA),
-    )
+private fun RsvpReadout(label: String, value: String, modifier: Modifier, alignment: Alignment.Horizontal) {
+    Column(modifier, horizontalAlignment = alignment) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            value,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = if (alignment == Alignment.End) TextAlign.End else TextAlign.Start,
+        )
+    }
 }
 
 @Composable
@@ -563,28 +269,27 @@ private fun RsvpPlaybackControlsRow(
     compact: Boolean = false,
 ) {
     val runtime = context.runtime
-    val rowSpacing = if (compact) 18.dp else CONTROLS_ROW_SPACING
+    val rowSpacing = if (compact) 12.dp else 24.dp
     val skipIconSize = if (compact) 28.dp else SKIP_ICON_SIZE
-    val playButtonSize = if (compact) 54.dp else PLAY_BUTTON_SIZE
-    val playIconSize = if (compact) 30.dp else PLAY_ICON_SIZE
+    val playButtonSize = if (compact) 56.dp else 72.dp
+    val playIconSize = if (compact) 30.dp else 40.dp
 
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(rowSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = {
+        FilledTonalIconButton(modifier = Modifier.size(48.dp), onClick = {
             replayPreviousPhrase(context)
         }) {
             Icon(
                 Icons.Default.SkipPrevious,
                 contentDescription = stringResource(R.string.content_desc_replay_phrase),
                 modifier = Modifier.size(skipIconSize),
-                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
 
-        IconButton(
+        FilledIconButton(
             onClick = {
                 if (runtime.isPlaying) {
                     runtime.isPlaying = false
@@ -594,10 +299,8 @@ private fun RsvpPlaybackControlsRow(
                 }
                 context.haptics.onFrameStep()
             },
-            modifier =
-            Modifier
-                .size(playButtonSize)
-                .background(MaterialTheme.colorScheme.primary, CircleShape),
+            modifier = Modifier.size(playButtonSize),
+            shape = CircleShape,
         ) {
             Icon(
                 if (runtime.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -614,7 +317,7 @@ private fun RsvpPlaybackControlsRow(
             )
         }
 
-        IconButton(onClick = {
+        FilledTonalIconButton(modifier = Modifier.size(48.dp), onClick = {
             advanceFrame(context)
             context.haptics.onFrameStep()
         }) {
@@ -622,15 +325,7 @@ private fun RsvpPlaybackControlsRow(
                 Icons.Default.SkipNext,
                 contentDescription = stringResource(R.string.content_desc_next),
                 modifier = Modifier.size(skipIconSize),
-                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
-    }
-}
-
-@Composable
-private fun RsvpSentenceReplayAction(context: RsvpUiContext) {
-    TextButton(onClick = { replaySentence(context) }) {
-        Text(stringResource(R.string.rsvp_replay_sentence))
     }
 }
