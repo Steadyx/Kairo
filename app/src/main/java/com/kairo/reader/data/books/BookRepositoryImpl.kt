@@ -46,16 +46,17 @@ class BookRepositoryImpl(
     private val persistedNavigationRepairResolver = PersistedEpubNavigationRepairResolver()
     private val persistedNavigationContentRewriter = EpubContentRewriter()
 
-    override suspend fun importBook(uri: Uri): BookImportResult =
+    override suspend fun importBook(uri: Uri, displayName: String?): BookImportResult =
         importMutex.withLock {
-            val extensionCandidates = resolveExtensionCandidates(uri)
+            val sourceDisplayName = displayName?.takeIf(String::isNotBlank) ?: resolveDisplayName(uri)
+            val extensionCandidates = resolveExtensionCandidates(uri, sourceDisplayName)
             val supportedExtensionList = extensionCandidates.joinToString { extension -> ".$extension" }
             val provisionalExtension =
                 findParserMatch(extensionCandidates)?.second ?: throw IllegalArgumentException(
                     "No parser found for $supportedExtensionList files"
                 )
 
-            val importSource = prepareImportSource(uri, provisionalExtension)
+            val importSource = prepareImportSource(uri, provisionalExtension, sourceDisplayName)
             try {
                 val detectedExtension = BookImportFormatDetector.detect(appContext, importSource.parseUri)
                 val parserCandidates =
@@ -315,8 +316,8 @@ class BookRepositoryImpl(
     private suspend fun prepareImportSource(
         uri: Uri,
         extension: String,
+        sourceDisplayName: String?,
     ): PreparedImportSource {
-        val sourceDisplayName = resolveDisplayName(uri)
         if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
             stageImportSource(uri, extension, sourceDisplayName)?.let { return it }
         }
@@ -502,9 +503,7 @@ class BookRepositoryImpl(
         }
     }
 
-    private fun resolveExtensionCandidates(uri: Uri): List<String> {
-        val displayName = resolveDisplayName(uri)
-
+    private fun resolveExtensionCandidates(uri: Uri, displayName: String?): List<String> {
         val extensionsFromDisplay = BookImportFormats.extensionsForDisplayName(displayName)
 
         // Check the MIME type

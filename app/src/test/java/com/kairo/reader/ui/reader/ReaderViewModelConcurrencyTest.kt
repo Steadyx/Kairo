@@ -784,7 +784,7 @@ private class FakeBookRepository(
 ) : BookRepository {
     val chapterRequests = mutableListOf<Pair<BookId, Int>>()
 
-    override suspend fun importBook(uri: android.net.Uri): BookImportResult =
+    override suspend fun importBook(uri: android.net.Uri, displayName: String?): BookImportResult =
         BookImportResult(book = book, alreadyImported = false)
 
     override suspend fun importUrl(rawUrl: String): BookImportResult =

@@ -40,11 +40,11 @@ class LibraryRepositoryImpl(
 
     override fun observeLibrary(): Flow<List<Book>> = bookRepository.observeBooks()
 
-    override suspend fun import(uri: Uri): BookImportResult {
+    override suspend fun import(uri: Uri, displayName: String?): BookImportResult {
         // Don't silently swallow errors - let them propagate so UI can show error message
         return mutationMutex.withLock {
             importAndInvalidateCaches(
-                importBook = { bookRepository.importBook(uri) },
+                importBook = { bookRepository.importBook(uri, displayName) },
                 invalidateBookCaches = invalidateBookCaches,
                 invalidateAllCaches = invalidateAllCaches,
             )
