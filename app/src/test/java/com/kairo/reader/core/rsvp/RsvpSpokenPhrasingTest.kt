@@ -2,15 +2,41 @@ package com.kairo.reader.core.rsvp
 
 import com.kairo.reader.core.model.BlinkMode
 import com.kairo.reader.core.model.Chapter
+import com.kairo.reader.core.model.joinTokensForDisplay
 import com.kairo.reader.core.rsvp.analysis.RsvpThoughtPlan
 import com.kairo.reader.core.rsvp.engine.ExpandedToken
 import com.kairo.reader.core.tokenization.Tokenizer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RsvpSpokenPhrasingTest : ComprehensionRsvpTestBase() {
     private val config = stableConfig.copy(blinkMode = BlinkMode.OFF, maxChunkLength = 0)
+
+    @Test
+    fun groupsFollowTheActionAndTheObjectAtDifferentWidths() {
+        for ((sentence, phrase) in listOf(
+            "He took a deep breath and closed his eyes." to "a deep breath",
+            "She read the letter, put it away, and opened the window." to "the letter,",
+            "There was a little house at the end of the road." to "a little house",
+            "He picked up the book and put it down." to "picked up",
+            "He reached out and took her hand." to "reached out",
+            "She opened the door and walked into the room." to "the door",
+            "As soon as I reached the station I knew." to "As soon as",
+            "We had to stop for a few minutes to catch our breath." to "a few minutes",
+        )) {
+            val tokens = tokenize(sentence)
+            for (width in 2..3) {
+                val settings = config.copy(enablePhraseChunking = true, maxWordsPerUnit = width)
+                val frames = englishFrames(tokens, 0, settings)
+                val groups = frames.map { joinTokensForDisplay(it.tokens) }
+                assertFalse(groups.toString(), groups.any { it.endsWith(" and") || it.endsWith("read the") })
+                if (phrase.split(' ').size <= width) assertTrue(groups.toString(), groups.any { it.endsWith(phrase) })
+                assertEquals(tokens.indices.toList(), frames.flatMap { it.displayOriginalStartIndex until it.displayOriginalEndExclusive })
+            }
+        }
+    }
 
     @Test
     fun anOpeningClauseWithAnObjectAndASharedSubjectCanLandWithoutPunctuation() {
