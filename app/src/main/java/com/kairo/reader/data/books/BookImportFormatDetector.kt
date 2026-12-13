@@ -90,14 +90,10 @@ internal object BookImportFormatDetector {
     private fun String.normalizedPackagePath(): String =
         replace('\\', '/').trimStart('/').lowercase(Locale.ROOT)
 
-    private fun ByteArray.hasPdfHeader(): Boolean {
-        if (size < PDF_HEADER.size) return false
-        return indices
-            .take(size - PDF_HEADER.size + 1)
-            .any { startIndex ->
-                PDF_HEADER.indices.all { offset -> this[startIndex + offset] == PDF_HEADER[offset] }
-            }
-    }
+    private fun ByteArray.hasPdfHeader(): Boolean =
+        (0..(size - PDF_HEADER.size)).any { startIndex ->
+            PDF_HEADER.indices.all { offset -> this[startIndex + offset] == PDF_HEADER[offset] }
+        }
 
     private fun ByteArray.hasZipHeader(): Boolean =
         size >= ZIP_HEADER.size && ZIP_HEADER.indices.all { index -> this[index] == ZIP_HEADER[index] }

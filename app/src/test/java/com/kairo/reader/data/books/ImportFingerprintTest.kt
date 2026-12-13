@@ -32,7 +32,7 @@ class ImportFingerprintTest {
             )
 
         assertEquals(first, second)
-        assertTrue(first.startsWith("source:epub:"))
+        assertEquals("source:epub:2675666815e821a1086573899662e9470197daf86ca8a9cbebe527ce1ac6c3a7", first)
     }
 
     @Test

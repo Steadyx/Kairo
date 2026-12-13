@@ -505,6 +505,7 @@ class BookRepositoryImpl(
 
     private fun resolveExtensionCandidates(uri: Uri, displayName: String?): List<String> {
         val extensionsFromDisplay = BookImportFormats.extensionsForDisplayName(displayName)
+        if (findParserMatch(extensionsFromDisplay) != null) return extensionsFromDisplay
 
         // Check the MIME type
         val mime =
