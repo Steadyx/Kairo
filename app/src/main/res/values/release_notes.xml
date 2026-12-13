@@ -9,6 +9,14 @@
     <string name="whats_new_invitation_title">New in Kairo %1$s</string>
     <string name="whats_new_invitation_body">Your update is ready to explore. Have a quick look, or carry on reading. You can find this again in Settings → What’s new.</string>
     <string name="whats_new_word_guidance">Clearer word guidance</string>
+    <string name="release_150_themes">Try a new palette in the theme studio. Shuffle colours, switch between light and dark variations and preview changes across Kairo before saving. You can now redo edits, too.</string>
+    <string name="release_150_rsvp">Choose a reading rhythm and preview it in RSVP settings. Your saved choice stays selected. In English, RSVP keeps related words together and pauses more naturally in dialogue.</string>
+    <string name="release_150_playback">Pause to see the current word centred in its passage. Replay and seeking are more precise, and changing settings while paused keeps your place.</string>
+    <string name="release_150_reader">Preview text size and brightness as you adjust them. The screen stays awake in Reader and RSVP. Chapter changes and reopening a book preserve your place more reliably.</string>
+    <string name="release_150_imports">Books import faster. Kairo preserves EPUB chapter order and images more reliably, keeps more of the opening text in MOBI and FB2 files, and handles text encoding and shared articles better.</string>
+    <string name="release_150_library">See your progress on each book in the library. Browse all pages of search results, even for long queries with accented letters or emoji. Removing the starter book now keeps it off your shelf.</string>
+    <string name="release_150_settings">Settings show your current choices and search results lead with the setting name. Screen readers announce slider labels and values. F-Droid builds leave updates to F-Droid.</string>
+    <string name="release_150_fixes">Exporting notes protects existing documents. The tutorial restores your reading position more reliably, and sharing, focus mode and update prompts handle interruptions better.</string>
     <string name="release_upcoming_themes">Make Kairo your own with the theme studio: adjust colours and fonts, preview your reading screens, undo edits, and save named designs. Improved contrast keeps highlighted text readable.</string>
     <string name="release_upcoming_reading">RSVP now groups text around natural phrases and thought boundaries. Speed and Reading support make tuning simpler, with distinct preset rhythms, smoother context and word transitions, and reading time protected when you change speed. Switching presets keeps your display preferences.</string>
     <string name="release_upcoming_guidance">Word-part guidance helps with unfamiliar English spellings, while a clearer pivot accent stays distinct across themes. Author emphasis, dialogue, and asides inform expressive reading without losing emphasis at page breaks or around numbers.</string>

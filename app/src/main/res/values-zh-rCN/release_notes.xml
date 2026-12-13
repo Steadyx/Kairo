@@ -9,6 +9,14 @@
     <string name="whats_new_invitation_title">Kairo %1$s 的新功能</string>
     <string name="whats_new_invitation_body">更新已准备就绪。可以快速了解，也可以继续阅读。随时可从“设置 → 更新内容”再次查看。</string>
     <string name="whats_new_word_guidance">更清晰的单词引导</string>
+    <string name="release_150_themes">在主题工作室试试新配色。你可以随机搭配颜色，切换浅色和深色方案，保存前还能在整个应用中预览效果。现在也可以重做已撤销的编辑。</string>
+    <string name="release_150_rsvp">在 RSVP 设置中选择并预览阅读节奏。再次打开时，已保存的选项仍会显示为选中状态。阅读英文时，相关单词会组合显示，对话中的停顿也更自然。</string>
+    <string name="release_150_playback">暂停时，当前单词会显示在段落中央。重读和跳转更准确，暂停期间更改设置也能保留阅读位置。</string>
+    <string name="release_150_reader">调整文字大小和亮度时可实时预览。使用阅读器和 RSVP 时，屏幕会保持常亮。切换章节或重新打开书籍时，阅读位置也能更准确地恢复。</string>
+    <string name="release_150_imports">导入速度更快。EPUB 的章节顺序和图片能更完整地保留，MOBI 和 FB2 文件的开头内容更少遗漏。文字编码识别和分享文章的导入也有所改善。</string>
+    <string name="release_150_library">在书库中查看每本书的阅读进度。即使搜索词很长且含有重音字母或表情符号，也能逐页浏览全部结果。删除示例书后，它不会再次出现。</string>
+    <string name="release_150_settings">设置页面会显示当前选项，搜索结果会先列出设置名称。屏幕阅读器可读出滑块的名称和数值。F-Droid 版由 F-Droid 管理更新。</string>
+    <string name="release_150_fixes">导出笔记时会保护已有文档。教程结束后，阅读位置恢复得更准确。分享、专注模式和更新提示在操作中断时也更加稳定。</string>
     <string name="release_upcoming_themes">通过主题工作室定制 Kairo：调整颜色和字体、预览阅读界面、撤销修改，并保存命名设计。改进的对比度让高亮文字保持清晰。</string>
     <string name="release_upcoming_reading">RSVP 现在按自然短语和语义边界组织文本。“速度”和“阅读支持”让调整更简单，预设具有不同的阅读节奏，上下文和单词切换更流畅，改变速度时仍保障阅读时间。切换预设会保留显示偏好。</string>
     <string name="release_upcoming_guidance">单词部分引导有助于识别不熟悉的英语拼写，更清晰的注视点在各种主题中都易于区分。作者强调、对话和插入语参与富有表现力的阅读，分页或数字附近的强调也能保留。</string>

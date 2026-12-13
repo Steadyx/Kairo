@@ -17,6 +17,40 @@ internal data class ReleaseNotes(
 @Suppress("MagicNumber") // Android version codes from the corresponding release tags.
 internal val releaseNotes = listOf(
     ReleaseNotes(
+        version = "1.5.0",
+        versionCode = 17,
+        changes = listOf(
+            R.string.release_150_themes,
+            R.string.release_150_rsvp,
+            R.string.release_150_playback,
+            R.string.release_150_reader,
+            R.string.release_150_imports,
+            R.string.release_150_library,
+            R.string.release_150_settings,
+            R.string.release_150_fixes,
+        ),
+        tour = listOf(
+            StartingTutorialStep(
+                StartingTutorialRoute.SETTINGS,
+                StartingTutorialTargetIds.SETTINGS_THEME,
+                R.string.theme_settings_title,
+                R.string.release_150_themes,
+            ),
+            StartingTutorialStep(
+                StartingTutorialRoute.SETTINGS,
+                StartingTutorialTargetIds.SETTINGS_RSVP,
+                R.string.rsvp_settings_title,
+                R.string.release_150_rsvp,
+            ),
+            StartingTutorialStep(
+                StartingTutorialRoute.SETTINGS,
+                StartingTutorialTargetIds.SETTINGS_READER,
+                R.string.reader_settings_title,
+                R.string.release_150_reader,
+            ),
+        ),
+    ),
+    ReleaseNotes(
         version = "1.4.0",
         versionCode = 16,
         changes = listOf(

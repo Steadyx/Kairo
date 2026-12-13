@@ -35,7 +35,7 @@ class WhatsNewDeviceTest {
         composeRule.setContent {
             KairoTheme {
                 ReleaseInvitationDialog(
-                    version = "1.4.0",
+                    version = releaseNotes.firstNotNullOf { it.version },
                     hasTour = true,
                     onSkip = { action = "skip" },
                     onStartTour = { action = "tour" },
@@ -67,11 +67,12 @@ class WhatsNewDeviceTest {
     @Test
     fun tourActionsRemainReachableAtLargeFontSize() {
         var action = ""
+        val tour = releaseNotes.first().tour
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
                 KairoTheme {
                     StartingTutorialOverlay(
-                        state = StartingTutorialOverlayState(releaseNotes.first().tour.first(), 0, 4) { action = "changelog" },
+                        state = StartingTutorialOverlayState(tour.first(), 0, tour.size) { action = "changelog" },
                         targetBounds = null,
                         onNext = { action = "next" },
                         onPrevious = {},
