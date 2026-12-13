@@ -14,7 +14,6 @@
     <string name="theme_discard_body">Nicht angewendete Änderungen an Farben, Schriften und Sammlung werden verworfen.</string>
     <string name="theme_discard">Verwerfen</string>
     <string name="theme_keep_editing">Weiter bearbeiten</string>
-    <string name="theme_preview">DEIN LESEZIMMER</string>
     <string name="theme_preview_word">atmen</string>
     <string name="theme_harmony_tonal">Tonal</string>
     <string name="theme_harmony_analogous">Analog</string>
@@ -88,9 +87,13 @@
     <string name="theme_save_error">Designs konnten nicht gespeichert werden. Dein Entwurf bleibt erhalten. Versuche es erneut.</string>
     <string name="theme_saving">Speichern…</string>
     <string name="theme_redo">Wiederholen</string>
-    <string name="theme_make_dark">Dunkel</string>
-    <string name="theme_auto_all">Alle lösen</string>
+    <string name="theme_expand">Vollbildvorschau</string>
+    <string name="theme_show_controls">Werkzeuge anzeigen</string>
     <string name="theme_shuffle">Mischen</string>
     <string name="theme_make_light">Hell</string>
+    <string name="theme_make_dark">Dunkel</string>
+    <string name="theme_auto_all">Alle lösen</string>
     <string name="theme_pinned_help">Alle drei Akzentfarben sind fixiert. Löse eine, um Farbharmonien auszuprobieren.</string>
+    <string name="theme_preview_continuation">Am anderen Ende des Gartens klickte leise ein Tor. Sie legte ein Blatt zwischen die Seiten und wartete.</string>
+    <string name="theme_preview_ending">Schritte knirschten auf dem Kies und hielten unter ihrem Fenster an. Einen Moment später segelte ein Papierboot über die Fensterbank.\n\nVorsichtig faltete sie es auseinander. Darin war ein Plan des Gartens in blauer Tinte. Ein kleines Kreuz markierte die Stelle, an der früher der alte Birnbaum stand.</string>
 </resources>

@@ -14,7 +14,6 @@
     <string name="theme_discard_body">Les modifications non appliquées aux couleurs, polices et à la collection seront abandonnées.</string>
     <string name="theme_discard">Abandonner</string>
     <string name="theme_keep_editing">Continuer</string>
-    <string name="theme_preview">VOTRE COIN LECTURE</string>
     <string name="theme_preview_word">respirer</string>
     <string name="theme_harmony_tonal">Tonale</string>
     <string name="theme_harmony_analogous">Analogue</string>
@@ -89,9 +88,13 @@
     <string name="theme_save_error">Impossible de sauvegarder les thèmes. Votre brouillon est conservé ; réessayez.</string>
     <string name="theme_saving">Enregistrement…</string>
     <string name="theme_redo">Rétablir</string>
-    <string name="theme_make_dark">Sombre</string>
-    <string name="theme_auto_all">Tout détacher</string>
+    <string name="theme_expand">Aperçu en plein écran</string>
+    <string name="theme_show_controls">Afficher les outils</string>
     <string name="theme_shuffle">Mélanger</string>
     <string name="theme_make_light">Clair</string>
+    <string name="theme_make_dark">Sombre</string>
+    <string name="theme_auto_all">Tout détacher</string>
     <string name="theme_pinned_help">Les trois accents sont fixes. Détachez-en un pour explorer les harmonies.</string>
+    <string name="theme_preview_continuation">Au fond du jardin, le portillon claqua doucement. Elle glissa une feuille entre les pages et attendit.</string>
+    <string name="theme_preview_ending">Des pas crissèrent sur le gravier et s’arrêtèrent sous sa fenêtre. Un instant plus tard, un bateau en papier franchit le rebord.\n\nElle le déplia avec soin. À l’intérieur se trouvait un plan du jardin tracé à l’encre bleue. Une petite croix indiquait l’endroit où se dressait autrefois le vieux poirier.</string>
 </resources>

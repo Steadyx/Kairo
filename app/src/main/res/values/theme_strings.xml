@@ -14,7 +14,6 @@
     <string name="theme_discard_body">Your unapplied colours, fonts, and collection changes will be discarded.</string>
     <string name="theme_discard">Discard</string>
     <string name="theme_keep_editing">Keep editing</string>
-    <string name="theme_preview">YOUR READING ROOM</string>
     <string name="theme_preview_word">breathe</string>
     <string name="theme_harmony_tonal">Tonal</string>
     <string name="theme_harmony_analogous">Analogous</string>
@@ -88,9 +87,14 @@
     <string name="theme_save_error">Could not save your themes. Your draft is still here; please try again.</string>
     <string name="theme_saving">Saving…</string>
     <string name="theme_redo">Redo</string>
-    <string name="theme_make_dark">Dark</string>
-    <string name="theme_auto_all">Unpin all</string>
+    <string name="theme_expand">Full screen preview</string>
+    <string name="theme_show_controls">Show editing tools</string>
     <string name="theme_shuffle">Shuffle</string>
     <string name="theme_make_light">Light</string>
+    <string name="theme_make_dark">Dark</string>
+    <string name="theme_auto_all">Unpin all</string>
     <string name="theme_pinned_help">All three accents are pinned. Unpin one to explore harmonies.</string>
+    <string name="theme_preview_continuation">From the far side of the garden came the soft click of a gate. She slipped a leaf between the pages and waited.</string>
+    <string name="theme_ratio" translatable="false">%1$.2f:1</string>
+    <string name="theme_preview_ending">Footsteps crossed the gravel and stopped beneath her window. A moment later, a paper boat came sailing over the sill.\n\nShe unfolded it carefully. Inside was a map of the garden, drawn in blue ink. A small cross marked the spot where the old pear tree used to stand.</string>
 </resources>

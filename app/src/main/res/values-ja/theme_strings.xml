@@ -14,7 +14,6 @@
     <string name="theme_discard_body">未適用の色、フォント、コレクションの変更は破棄されます。</string>
     <string name="theme_discard">破棄</string>
     <string name="theme_keep_editing">編集を続ける</string>
-    <string name="theme_preview">あなたの読書空間</string>
     <string name="theme_preview_word">ひと呼吸</string>
     <string name="theme_harmony_tonal">同系色</string>
     <string name="theme_harmony_analogous">類似色</string>
@@ -87,9 +86,13 @@
     <string name="theme_save_error">テーマを保存できませんでした。下書きは保持されています。もう一度お試しください。</string>
     <string name="theme_saving">保存中…</string>
     <string name="theme_redo">やり直す</string>
-    <string name="theme_make_dark">ダーク</string>
-    <string name="theme_auto_all">すべての固定を解除</string>
+    <string name="theme_expand">全画面プレビュー</string>
+    <string name="theme_show_controls">編集ツールを表示</string>
     <string name="theme_shuffle">シャッフル</string>
     <string name="theme_make_light">ライト</string>
+    <string name="theme_make_dark">ダーク</string>
+    <string name="theme_auto_all">すべての固定を解除</string>
     <string name="theme_pinned_help">アクセント色がすべて固定されています。いずれかの固定を解除すると配色を試せます。</string>
+    <string name="theme_preview_continuation">庭の向こうで、門がかすかに鳴った。彼女はページの間に一枚の葉を挟み、じっと待った。</string>
+    <string name="theme_preview_ending">砂利を踏む足音が窓の下で止まった。やがて一艘の紙の舟が窓枠を越えて飛び込んできた。\n\nそっと開くと、青いインクで庭の地図が描かれていた。かつて古い梨の木が立っていた場所に、小さな印がついていた。</string>
 </resources>

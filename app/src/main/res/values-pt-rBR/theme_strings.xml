@@ -14,7 +14,6 @@
     <string name="theme_discard_body">As alterações não aplicadas às cores, fontes e à coleção serão descartadas.</string>
     <string name="theme_discard">Descartar</string>
     <string name="theme_keep_editing">Continuar editando</string>
-    <string name="theme_preview">SEU CANTO DE LEITURA</string>
     <string name="theme_preview_word">respire</string>
     <string name="theme_harmony_tonal">Tonal</string>
     <string name="theme_harmony_analogous">Análoga</string>
@@ -89,9 +88,13 @@
     <string name="theme_save_error">Não foi possível salvar os temas. Seu rascunho foi mantido; tente novamente.</string>
     <string name="theme_saving">Salvando…</string>
     <string name="theme_redo">Refazer</string>
-    <string name="theme_make_dark">Escuro</string>
-    <string name="theme_auto_all">Soltar todas</string>
+    <string name="theme_expand">Prévia em tela cheia</string>
+    <string name="theme_show_controls">Mostrar ferramentas</string>
     <string name="theme_shuffle">Variar</string>
     <string name="theme_make_light">Claro</string>
+    <string name="theme_make_dark">Escuro</string>
+    <string name="theme_auto_all">Soltar todas</string>
     <string name="theme_pinned_help">As três cores de destaque estão fixas. Solte uma para explorar harmonias.</string>
+    <string name="theme_preview_continuation">Do outro lado do jardim veio o leve estalo de um portão. Ela colocou uma folha entre as páginas e esperou.</string>
+    <string name="theme_preview_ending">Passos cruzaram o cascalho e pararam sob a janela. Um instante depois, um barquinho de papel passou voando pelo peitoril.\n\nEla o desdobrou com cuidado. Dentro havia um mapa do jardim desenhado a tinta azul. Uma pequena cruz marcava o lugar onde antes ficava a velha pereira.</string>
 </resources>

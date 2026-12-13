@@ -2,33 +2,48 @@
 
 package com.kairo.reader.ui.settings
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -47,6 +62,7 @@ import com.kairo.reader.ui.rsvp.OrpTypography
 import com.kairo.reader.ui.rsvp.rememberRsvpTextColors
 import com.kairo.reader.ui.rsvp.resolveFontWeight
 import com.kairo.reader.ui.saved.displayColor
+import com.kairo.reader.ui.theme.colorContrast
 import com.kairo.reader.ui.theme.composeFontFamily
 import com.kairo.reader.ui.theme.readingColor
 
@@ -57,53 +73,77 @@ internal enum class ThemePreviewKind(val label: Int) {
 }
 
 @Composable
-internal fun ThemeLivePreview(preferences: UserPreferences, design: ThemeDesign) {
+internal fun ThemeLivePreview(
+    preferences: UserPreferences,
+    design: ThemeDesign,
+    kind: ThemePreviewKind,
+    onKindChange: (ThemePreviewKind) -> Unit,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+) {
     val focus = LocalFocusManager.current
-    var kind by rememberSaveable { mutableStateOf(ThemePreviewKind.READER) }
-    var showContrast by rememberSaveable { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.testTag("theme-live-preview"),
-        color = scheme.background,
-        contentColor = scheme.onBackground,
-        shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(1.dp, scheme.outlineVariant),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryScrollableTabRow(selectedTabIndex = kind.ordinal, edgePadding = 0.dp, containerColor = scheme.background) {
-                ThemePreviewKind.entries.forEach { item ->
-                    Tab(
-                        selected = item == kind,
-                        onClick = {
-                            focus.clearFocus()
-                            kind = item
-                        },
-                        text = { Text(stringResource(item.label)) },
-                        modifier = Modifier.testTag("theme-preview-${item.name}")
+    Column(Modifier.fillMaxSize().testTag("theme-live-preview").background(scheme.background)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp).selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ThemePreviewKind.entries.forEach { item ->
+                val selected = item == kind
+                Box(
+                    Modifier.weight(1f).heightIn(min = 48.dp).selectable(selected, role = Role.Tab) {
+                        focus.clearFocus()
+                        onKindChange(item)
+                    }.testTag("theme-preview-${item.name}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        stringResource(item.label),
+                        modifier = Modifier.fillMaxWidth()
+                            .background(if (selected) scheme.primaryContainer else Color.Transparent, MaterialTheme.shapes.large)
+                            .padding(vertical = 8.dp),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) scheme.onPrimaryContainer else scheme.onBackground
                     )
                 }
             }
-            if (design.theme == ReaderTheme.CUSTOM) {
-                TextButton(onClick = { showContrast = true }) {
-                    Text(
-                        stringResource(R.string.theme_contrast_aa),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = scheme.onBackground
-                    )
-                }
-            } else {
-                Text(
-                    stringResource(R.string.theme_preview),
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 12.dp),
-                    color = scheme.primary
+            IconButton(onClick = {
+                focus.clearFocus()
+                onExpand()
+            }) {
+                Icon(
+                    if (expanded) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                    stringResource(if (expanded) R.string.theme_show_controls else R.string.theme_expand),
+                    tint = scheme.onBackground
                 )
             }
-            when (kind) {
-                ThemePreviewKind.READER -> ThemeReaderPreview(preferences, design)
-                ThemePreviewKind.RSVP -> ThemeRsvpPreview(preferences, design)
-                ThemePreviewKind.INTERFACE -> ThemeInterfacePreview()
+        }
+        key(kind) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+            ) {
+                when (kind) {
+                    ThemePreviewKind.READER -> ThemeReaderPreview(preferences, design, expanded)
+                    ThemePreviewKind.RSVP -> ThemeRsvpPreview(preferences, design)
+                    ThemePreviewKind.INTERFACE -> ThemeInterfacePreview()
+                }
             }
+        }
+    }
+}
+
+@Composable
+internal fun ThemeContrast(preferences: UserPreferences) {
+    var showContrast by rememberSaveable { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    val body = readingColor(scheme.onBackground.copy(alpha = preferences.readerTextBrightness))
+    val ratio = colorContrast(body.compositeOver(scheme.background), scheme.background)
+    TextButton(onClick = { showContrast = true }) {
+        Column {
+            Text(stringResource(R.string.theme_contrast_aa), style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.theme_ratio, ratio), style = MaterialTheme.typography.labelSmall)
         }
     }
     if (showContrast) {
@@ -117,16 +157,28 @@ internal fun ThemeLivePreview(preferences: UserPreferences, design: ThemeDesign)
 }
 
 @Composable
-private fun ThemeReaderPreview(preferences: UserPreferences, design: ThemeDesign) {
+private fun ThemeReaderPreview(preferences: UserPreferences, design: ThemeDesign, expanded: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val body = readingColor(scheme.onBackground.copy(alpha = preferences.readerTextBrightness))
     val highlight = HighlightColor.YELLOW.displayColor().copy(alpha = 0.18f)
     val highlightedText = if (design.theme == ReaderTheme.CUSTOM) readerSpanColor(body, scheme.background, listOf(highlight)) else body
+    Text(
+        stringResource(R.string.theme_live_sample),
+        style = MaterialTheme.typography.headlineLarge,
+        fontFamily = design.readerFont.composeFontFamily(),
+        color = scheme.primary
+    )
     val sample = buildAnnotatedString {
         append(stringResource(R.string.theme_preview_paragraph))
-        append("\n")
+        append("\n\n")
         withStyle(SpanStyle(background = highlight, color = highlightedText)) { append(stringResource(R.string.theme_preview_highlight)) }
-        append("  ")
+        append(" ")
+        append(stringResource(R.string.theme_preview_continuation))
+        if (expanded) {
+            append("\n\n")
+            append(stringResource(R.string.theme_preview_ending))
+        }
+        append("\n")
         withStyle(SpanStyle(color = scheme.tertiary, textDecoration = TextDecoration.Underline)) {
             append(stringResource(R.string.theme_preview_link))
         }
@@ -186,7 +238,7 @@ private fun ThemeInterfacePreview() {
         Surface(color = scheme.surfaceContainer, contentColor = scheme.onSurfaceVariant, shape = MaterialTheme.shapes.medium) {
             Text(stringResource(R.string.theme_preview_paragraph), Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(color = scheme.primary, contentColor = scheme.onPrimary, shape = CircleShapeForPreview) {
                 Text(
                     stringResource(R.string.theme_preview_continue),
