@@ -15,6 +15,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,7 +32,7 @@ import com.kairo.reader.core.model.SavedTheme
 import com.kairo.reader.core.model.ThemeDesign
 import com.kairo.reader.core.model.UserPreferences
 import com.kairo.reader.core.model.themeDesign
-import com.kairo.reader.ui.theme.KairoTheme
+import com.kairo.reader.ui.theme.LocalThemePreview
 import java.io.IOException
 import kotlinx.coroutines.launch
 
@@ -44,6 +46,10 @@ fun ThemeSettingsScreen(
     val applied = ThemeStudioDraft(preferences.themeDesign(), preferences.savedThemes)
     val state = rememberSaveable(saver = ThemeStudioState.Saver) { ThemeStudioState(applied) }
     val design = state.draft.design
+    val preview = LocalThemePreview.current
+    SideEffect { preview.value = design }
+    DisposableEffect(preview) { onDispose { preview.value = null } }
+
     var validColor by rememberSaveable(state.revision) { mutableStateOf(true) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var saveFailed by rememberSaveable { mutableStateOf(false) }
@@ -81,9 +87,7 @@ fun ThemeSettingsScreen(
                     section = it
                 },
                 preview = {
-                    KairoTheme(design.theme, design.custom, design.readerFont, design.interfaceFont) {
-                        ThemeLivePreview(preferences, design)
-                    }
+                    ThemeLivePreview(preferences, design)
                 },
             ) { currentDraft ->
                 val design = currentDraft.design

@@ -10,13 +10,17 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.kairo.reader.core.model.CustomTheme
 import com.kairo.reader.core.model.ReaderTheme
 import com.kairo.reader.core.model.RsvpFontFamily
+import com.kairo.reader.core.model.ThemeDesign
 
+internal val LocalThemePreview = staticCompositionLocalOf<MutableState<ThemeDesign?>> { error("Missing KairoTheme") }
 internal val LocalCustomTheme = staticCompositionLocalOf { CustomTheme() }
 internal val LocalReaderFont = staticCompositionLocalOf { RsvpFontFamily.MERRIWEATHER }
 internal val LocalInterfaceFont = staticCompositionLocalOf { RsvpFontFamily.SYSTEM_SANS }
@@ -29,16 +33,20 @@ fun KairoTheme(
     interfaceFont: RsvpFontFamily = LocalInterfaceFont.current,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = remember(readerTheme, customTheme) {
-        if (readerTheme == ReaderTheme.CUSTOM) customTheme.materialColorScheme() else readerTheme.materialColorScheme()
-    }
-    val type = remember(interfaceFont) { Typography.withFont(interfaceFont.composeFontFamily()) }
+    val preview = remember { mutableStateOf<ThemeDesign?>(null) }
+    val draft = preview.value
+    val theme = draft?.theme ?: readerTheme
+    val custom = draft?.custom ?: customTheme
+    val uiFont = draft?.interfaceFont ?: interfaceFont
+    val colorScheme = remember(theme, custom) { theme.materialColorScheme(custom) }
+    val type = remember(uiFont) { Typography.withFont(uiFont.composeFontFamily()) }
 
     CompositionLocalProvider(
-        LocalCustomTheme provides customTheme,
-        LocalProtectReadingContrast provides (readerTheme == ReaderTheme.CUSTOM),
-        LocalReaderFont provides readerFont,
-        LocalInterfaceFont provides interfaceFont,
+        LocalThemePreview provides preview,
+        LocalCustomTheme provides custom,
+        LocalProtectReadingContrast provides (theme == ReaderTheme.CUSTOM),
+        LocalReaderFont provides (draft?.readerFont ?: readerFont),
+        LocalInterfaceFont provides uiFont,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
