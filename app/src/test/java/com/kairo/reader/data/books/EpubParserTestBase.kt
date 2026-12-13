@@ -6,12 +6,13 @@ import com.kairo.reader.data.books.epub.EpubContainerParser
 import com.kairo.reader.data.books.epub.EpubOpfParser
 import com.kairo.reader.data.books.epub.EpubPathResolver
 import com.kairo.reader.data.books.epub.OpfData
+import kotlinx.coroutines.runBlocking
 
 internal abstract class EpubParserTestBase {
     protected val parser = EpubBookParser(TestDispatchers)
     protected val contentRewriter = EpubContentRewriter()
     protected val navigationClassifier = EpubNavigationClassifier(contentRewriter)
-    protected val chapterBuilder = EpubChapterBuilder(contentRewriter, navigationClassifier)
+    protected val chapterBuilder = EpubChapterBuilder(contentRewriter, navigationClassifier, TestDispatchers.default)
     protected val opfParser = EpubOpfParser()
     protected val packageSelector = EpubPackageSelector(opfParser)
 
@@ -69,7 +70,7 @@ internal abstract class EpubParserTestBase {
         preferredChapterPathsLower: List<String>,
         preservedNavigationPathsLower: Set<String> = emptySet(),
         htmlOverridesByPathLower: Map<String, String> = emptyMap(),
-    ): FallbackChapterBuildResult =
+    ): FallbackChapterBuildResult = runBlocking {
         chapterBuilder.buildWithResult(
             zipTextEntries = zipTextEntries,
             imageRelativePathByEpubPathLower = imageRelativePathByEpubPathLower,
@@ -77,6 +78,7 @@ internal abstract class EpubParserTestBase {
             preservedNavigationPathsLower = preservedNavigationPathsLower,
             htmlOverridesByPathLower = htmlOverridesByPathLower,
         )
+    }
 
     protected fun parsedChapterPath(parsedChapter: ParsedChapter): String = parsedChapter.pathLower
 

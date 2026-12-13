@@ -38,6 +38,7 @@ internal object EpubMarkupInspector {
 
     private val SKIP_TEXT_TAGS = setOf("script", "style", "noscript")
     private val PLAIN_TEXT_SKIP_TAGS = SKIP_TEXT_TAGS + setOf("head", "title", "meta", "link")
+    private val TOKEN_SEPARATOR = Regex("\\s+")
     private val PAGE_BREAK_CLASS_TOKENS = setOf("pagebreak", "page-break")
     private val PAGE_BREAK_TYPES = setOf("pagebreak", "doc-pagebreak")
     private const val PAGE_BREAK_MARKER = '\u000C'
@@ -257,14 +258,14 @@ internal object EpubMarkupInspector {
     private fun hasPageBreakType(value: String): Boolean {
         if (value.isBlank()) return false
         return value
-            .split(Regex("\\s+"))
+            .split(TOKEN_SEPARATOR)
             .any { token -> token.lowercase(Locale.ROOT) in PAGE_BREAK_TYPES }
     }
 
     private fun hasPageBreakClass(value: String): Boolean {
         if (value.isBlank()) return false
         return value
-            .split(Regex("\\s+"))
+            .split(TOKEN_SEPARATOR)
             .any { token -> token.lowercase(Locale.ROOT) in PAGE_BREAK_CLASS_TOKENS }
     }
 

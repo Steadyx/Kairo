@@ -65,7 +65,7 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
     private val navigationClassifier = EpubNavigationClassifier(contentRewriter)
     private val navigationParser = EpubNavigationParser()
     private val tableOfContentsResolver = EpubTableOfContentsResolver(contentRewriter)
-    private val chapterBuilder = EpubChapterBuilder(contentRewriter, navigationClassifier)
+    private val chapterBuilder = EpubChapterBuilder(contentRewriter, navigationClassifier, dispatcherProvider.default)
     private val containerParser = EpubContainerParser()
     private val opfParser = EpubOpfParser()
     private val packageSelector = EpubPackageSelector(opfParser)
@@ -199,14 +199,9 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
             val useDeclaredOrder = chapterOrderResolution.source == ChapterOrderSource.SPINE
             val auxiliaryPaths =
                 if (useDeclaredOrder) {
-                    val manifestPaths = EpubChapterOrdering.resolveManifestChapterPaths(
-                        opfData.manifestItems,
-                        opfDir,
-                        zipEntryNamesLower,
-                    ).toSet()
                     findLinkedAuxiliaryChapters(
                         readingPaths = readerChapterPlan.paths,
-                        manifestPaths = manifestPaths,
+                        manifestPaths = chapterOrderResolution.manifestPaths,
                         navigationHrefs = navigationReferences.mapNotNull { reference ->
                             reference.href?.let { navigationPathLower.orEmpty().substringBeforeLast('/', "") to it }
                         },
@@ -214,9 +209,9 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
                             readerHtmlOverridesByPathLower[path] ?: decodedTextEntry(path, zipTextEntries, decodedTextEntries)
                         },
                         contentRewriter = contentRewriter,
-                    )
+                    ).toSet()
                 } else {
-                    emptyList()
+                    emptySet()
                 }
             val orderedChapterPathsLower = readerChapterPlan.paths + auxiliaryPaths
 
@@ -246,9 +241,7 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
                         ?: return@forEach
                 val chapterDir = chapterPathLower.substringBeforeLast('/', "")
                 val imageSrcs = contentRewriter.extractImageSrcs(html)
-                if (imageSrcs.isNotEmpty()) {
-                    chapterImageSrcsByPathLower[chapterPathLower] = imageSrcs
-                }
+                chapterImageSrcsByPathLower[chapterPathLower] = imageSrcs
                 imageSrcs.forEach { rawSrc ->
                     val src = contentRewriter.sanitizeSrc(rawSrc)
                     if (src.isBlank()) return@forEach
@@ -313,6 +306,7 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
                                         "kairo_epub_assets/${bookId.value}/images/$fileName"
                                 }
                             }
+                            if (imageRelativePathByEpubPathLower.size == neededImagePathsLower.size) break
                             zip.closeEntry()
                             entry = zip.nextEntry
                         }
@@ -333,7 +327,7 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
                     preservedNavigationPathsLower = readerChapterPlan.preservedNavigationPaths + auxiliaryPaths,
                     htmlOverridesByPathLower = readerHtmlOverridesByPathLower,
                     includeZipFallback = !useDeclaredOrder,
-                    auxiliaryPathsLower = auxiliaryPaths.toSet(),
+                    auxiliaryPathsLower = auxiliaryPaths,
                 )
             diagnostics.navigationFilteredChapters += primaryFallbackBuild.navigationFilteredCount
             diagnostics.navigationFilterSuppressed =
@@ -353,12 +347,10 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
                             zipTextEntries = htmlEntries,
                             imageRelativePathByEpubPathLower = imageRelativePathByEpubPathLower,
                             preferredChapterPathsLower = orderedChapterPathsLower,
-                            decodedTextEntries = emptyMap(),
-                            chapterImageSrcsByPathLower = emptyMap(),
                             preservedNavigationPathsLower = readerChapterPlan.preservedNavigationPaths + auxiliaryPaths,
                             htmlOverridesByPathLower = readerHtmlOverridesByPathLower,
                             includeZipFallback = !useDeclaredOrder,
-                            auxiliaryPathsLower = auxiliaryPaths.toSet(),
+                            auxiliaryPathsLower = auxiliaryPaths,
                         )
                     diagnostics.navigationFilteredChapters += secondaryFallbackBuild.navigationFilteredCount
                     diagnostics.navigationFilterSuppressed =
@@ -391,36 +383,17 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
                         )
                     }.orEmpty()
 
-            // Second pass: rewrite anchor hrefs and extract links with positions (TOC-like only).
-            val chapters = parsedChapters.map { parsed ->
-                val html = parsed.chapter.htmlContent
-                val hasAnchors = html.indexOf("<a", ignoreCase = true) != -1
-                val anchorCount =
-                    if (hasAnchors) {
-                        contentRewriter.countAnchorTags(html)
-                    } else {
-                        0
-                    }
-                val shouldExtractLinks = anchorCount > 0
-
+            val chapters = chapterBuilder.mapChapters(parsedChapters, { it.chapter.htmlContent.length }) { parsed ->
                 val rewrittenHtml =
-                    if (shouldExtractLinks) {
-                        contentRewriter.rewriteHtmlAnchorHrefs(
-                            html = html,
-                            baseDir = parsed.baseDir,
-                            chapterIndexByPathLower = chapterIndexByPathLower,
-                            currentChapterPath = parsed.pathLower,
-                            anchorOffsetsByPath = anchorOffsetsByPath,
-                            auxiliaryPaths = auxiliaryPaths.toSet(),
-                        )
-                    } else {
-                        html
-                    }
-
-                parsed.chapter.copy(
-                    htmlContent = rewrittenHtml,
-                    plainText = parsed.chapter.plainText,
-                )
+                    contentRewriter.rewriteHtmlAnchorHrefs(
+                        html = parsed.chapter.htmlContent,
+                        baseDir = parsed.baseDir,
+                        chapterIndexByPathLower = chapterIndexByPathLower,
+                        currentChapterPath = parsed.pathLower,
+                        anchorOffsetsByPath = anchorOffsetsByPath,
+                        auxiliaryPaths = auxiliaryPaths,
+                    )
+                parsed.chapter.copy(htmlContent = rewrittenHtml)
             }
 
             // Fallback if no chapters found
@@ -497,6 +470,7 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
     ): String {
         val normalizedOpfTitle = opfTitle?.trim()?.takeIf { it.isNotBlank() }
         if (normalizedOpfTitle != null) return normalizedOpfTitle
+        sourceDisplayName?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
 
         val displayName =
             runCatching {
@@ -512,10 +486,7 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
                     }
             }.getOrNull()
 
-        val fallback =
-            sourceDisplayName?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotBlank() }
-                ?: displayName?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotBlank() }
-        return fallback
+        return displayName?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotBlank() }
             ?: uri.lastPathSegment?.substringBeforeLast('.')?.trim()
             ?: "Unknown Book"
     }
@@ -671,7 +642,7 @@ class EpubBookParser(private val dispatcherProvider: DispatcherProvider) : BookP
 
     private suspend fun openZip(input: InputStream): EpubZipInputStream {
         val parsingContext = currentCoroutineContext()
-        return EpubZipInputStream(input, checkActive = { parsingContext.ensureActive() })
+        return EpubZipInputStream(input.buffered(), checkActive = { parsingContext.ensureActive() })
     }
 
     /** Reject immediately instead of inflating the rest of an oversized entry. */

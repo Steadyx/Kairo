@@ -17,7 +17,7 @@ internal class EpubContentRewriter {
         val SCRIPT_TAG_REGEX = Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE)
         val STYLE_TAG_REGEX = Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE)
         val ALL_TAGS_REGEX = Regex("<[^>]+>")
-        val HORIZONTAL_WHITESPACE_REGEX = Regex("[ \\t]+")
+        val HORIZONTAL_WHITESPACE_REGEX = Regex("[ \\t]{2,}|\\t")
         val MULTIPLE_NEWLINES_REGEX = Regex("\\n\\s*\\n+")
         val WHITESPACE_REGEX = Regex("\\s+")
         val IMG_SRC_REWRITE_REGEX =
@@ -38,6 +38,7 @@ internal class EpubContentRewriter {
                     "([^'\"]+)(['\"][^>]*>)",
                 RegexOption.IGNORE_CASE,
             )
+        val IMAGE_TAG_REGEX = Regex("<(?:img|source|image)\\b", RegexOption.IGNORE_CASE)
         val IMAGE_SOURCE_SRC_REGEX =
             Regex(
                 """<(?:img|source)\b[^>]*?\bsrc\s*=""" +
@@ -102,11 +103,7 @@ internal class EpubContentRewriter {
         return sources
     }
 
-    fun hasImageReferences(html: String): Boolean =
-        html.indexOf("<img", ignoreCase = true) >= 0 ||
-            html.indexOf("<source", ignoreCase = true) >= 0 ||
-            html.indexOf("<image", ignoreCase = true) >= 0 ||
-            html.indexOf("srcset", ignoreCase = true) >= 0
+    private fun hasImageReferences(html: String): Boolean = IMAGE_TAG_REGEX.containsMatchIn(html)
 
     fun sanitizeSrc(src: String): String {
         val trimmed = src.trim()
@@ -351,15 +348,15 @@ internal class EpubContentRewriter {
         if (html.isBlank()) return html
         var result = html
         repeat(2) {
-            val match = BLOCK_ELEMENT_REGEX.find(result) ?: return@repeat
+            val match = BLOCK_ELEMENT_REGEX.find(result) ?: return result
             val leading = result.take(match.range.first)
-            if (visibleText(leading).isNotBlank()) return@repeat
+            if (visibleText(leading).isNotBlank()) return result
             val inner = match.groupValues[2]
             val text = visibleText(inner)
             if (text.length <= MAX_NOISE_TITLE_LENGTH && isLikelyFileLabel(text)) {
                 result = result.removeRange(match.range.first, match.range.last + 1)
             } else {
-                return@repeat
+                return result
             }
         }
         return result
@@ -446,7 +443,6 @@ internal class EpubContentRewriter {
     }
 
     fun countAnchorTags(html: String): Int {
-        if (html.indexOf("<a", ignoreCase = true) < 0) return 0
         return ANCHOR_TAG_REGEX
             .findAll(html)
             .take(MAX_LINKS_PER_CHAPTER + 1)
