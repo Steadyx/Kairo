@@ -31,7 +31,6 @@ import com.kairo.reader.core.model.ThemeDesign
 import com.kairo.reader.core.model.UserPreferences
 import com.kairo.reader.core.model.themeDesign
 import com.kairo.reader.ui.theme.KairoTheme
-import com.kairo.reader.ui.theme.copyAsCustom
 import java.io.IOException
 import kotlinx.coroutines.launch
 
@@ -88,7 +87,6 @@ fun ThemeSettingsScreen(
                 },
             ) { currentDraft ->
                 val design = currentDraft.design
-                val workingCustom = design.theme.copyAsCustom(design.custom)
                 when (section) {
                     ThemeStudioSection.PALETTES -> {
                         ThemePresetSelector(design.theme, design.custom) {
@@ -96,27 +94,7 @@ fun ThemeSettingsScreen(
                         }
                         ThemeLibrary(state, validColor, onSelect = { section = ThemeStudioSection.COLOURS })
                     }
-                    ThemeStudioSection.COLOURS -> {
-                        if (design.theme != ReaderTheme.CUSTOM) {
-                            Text(
-                                stringResource(R.string.theme_copy_help),
-                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall
-                            )
-                            Button(onClick = {
-                                state.design(design.copy(theme = ReaderTheme.CUSTOM, custom = workingCustom), resetEditor = true)
-                            }) { Text(stringResource(R.string.theme_edit_copy)) }
-                        }
-                        HarmonySelector(workingCustom.harmony) {
-                            state.design(design.copy(theme = ReaderTheme.CUSTOM, custom = workingCustom.copy(harmony = it)))
-                        }
-                        ThemePaletteEditor(
-                            theme = workingCustom,
-                            onValidityChange = { validColor = it },
-                            onEditStart = state::beginEdit,
-                            onEditFinished = state::endEdit,
-                            onChange = { state.design(design.copy(custom = it, theme = ReaderTheme.CUSTOM)) },
-                        )
-                    }
+                    ThemeStudioSection.COLOURS -> ThemeColourTools(state, validColor) { validColor = it }
                     ThemeStudioSection.FONTS -> {
                         ThemeFontSelector(stringResource(R.string.theme_font_reader), design.readerFont) {
                             state.design(design.copy(readerFont = it))

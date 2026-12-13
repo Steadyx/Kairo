@@ -54,7 +54,7 @@
     <string name="theme_live_sample">読むための余白。</string>
     <string name="theme_contrast_aa">文字コントラスト AA</string>
     <string name="theme_reading_contrast_help">カスタムテーマは、暗くした文字やハイライト部分を含め、文字のコントラスト比を4.5:1以上に保ちます。</string>
-    <string name="theme_copy_help">これらの色を固定した個人用コピーを作成します。色を自動生成するには「パレットに従う」をオンにしてください。</string>
+    <string name="theme_copy_help">背景や配色を変えると色が生成されます。元の色を固定するにはコピーを編集します。</string>
     <string name="theme_edit_copy">コピーを編集</string>
     <string name="theme_my_themes">マイテーマ</string>
     <string name="theme_library_help">色とフォントをまとめて保存します。コレクションの変更はテーマ適用時に保存されます。</string>
@@ -87,4 +87,9 @@
     <string name="theme_save_error">テーマを保存できませんでした。下書きは保持されています。もう一度お試しください。</string>
     <string name="theme_saving">保存中…</string>
     <string name="theme_redo">やり直す</string>
+    <string name="theme_make_dark">ダーク</string>
+    <string name="theme_auto_all">すべての固定を解除</string>
+    <string name="theme_shuffle">シャッフル</string>
+    <string name="theme_make_light">ライト</string>
+    <string name="theme_pinned_help">アクセント色がすべて固定されています。いずれかの固定を解除すると配色を試せます。</string>
 </resources>

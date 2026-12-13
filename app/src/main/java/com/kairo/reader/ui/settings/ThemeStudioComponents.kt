@@ -4,10 +4,10 @@ package com.kairo.reader.ui.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import com.kairo.reader.core.model.ColorHarmony
 import com.kairo.reader.core.model.CustomTheme
 import com.kairo.reader.core.model.ReaderTheme
 import com.kairo.reader.core.model.RsvpFontFamily
+import com.kairo.reader.ui.theme.ThemePalette
 import com.kairo.reader.ui.theme.composeFontFamily
 import com.kairo.reader.ui.theme.materialColorScheme
 
@@ -56,39 +58,25 @@ internal fun ThemePresetSelector(selected: ReaderTheme, custom: CustomTheme, onS
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(ReaderTheme.entries, key = { it.name }) { theme ->
-                val scheme = remember(theme, custom) {
-                    if (theme ==
-                        ReaderTheme.CUSTOM
-                    ) {
-                        custom.materialColorScheme()
-                    } else {
-                        theme.materialColorScheme()
-                    }
-                }
+                val scheme = remember(theme, custom) { theme.materialColorScheme(custom) }
                 Surface(
-                    modifier = Modifier.width(112.dp).selectable(theme == selected, role = Role.RadioButton, onClick = { onSelect(theme) }),
+                    modifier = Modifier.width(104.dp).selectable(theme == selected, role = Role.RadioButton, onClick = { onSelect(theme) }),
                     color = scheme.background,
                     contentColor = scheme.onBackground,
                     shape = RoundedCornerShape(20.dp),
                     border = BorderStroke(
-                        if (theme ==
-                            selected
-                        ) {
-                            3.dp
-                        } else {
-                            1.dp
-                        },
+                        if (theme == selected) 3.dp else 1.dp,
                         if (theme == selected) scheme.primary else scheme.outlineVariant
                     ),
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Aa", fontSize = 30.sp, color = scheme.primary)
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Aa", fontSize = 26.sp, color = scheme.primary)
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf(scheme.primary, scheme.secondary, scheme.tertiary).forEach {
                                 Box(Modifier.size(12.dp).background(it, CircleShape))
                             }
                         }
-                        Text(stringResource(readerThemeLabelRes(theme)), style = MaterialTheme.typography.labelMedium, minLines = 2)
+                        Text(stringResource(readerThemeLabelRes(theme)), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
@@ -97,16 +85,35 @@ internal fun ThemePresetSelector(selected: ReaderTheme, custom: CustomTheme, onS
 }
 
 @Composable
-internal fun HarmonySelector(selected: ColorHarmony, onSelect: (ColorHarmony) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun HarmonySelector(
+    palette: ThemePalette,
+    selected: ColorHarmony?,
+    valid: Boolean,
+    onSelect: (ColorHarmony) -> Unit,
+) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ColorHarmony.entries.forEach { harmony ->
-            FilterChip(selected = harmony == selected, onClick = {
-                onSelect(harmony)
-            }, label = { Text(stringResource(harmony.labelRes())) })
+            val accents = remember(palette, harmony) { palette.accents(harmony) }
+            FilterChip(
+                selected = harmony == selected,
+                enabled = valid,
+                onClick = { onSelect(harmony) },
+                label = {
+                    Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            accents.forEach {
+                                Box(Modifier.size(14.dp).background(it, CircleShape))
+                            }
+                        }
+                        Text(stringResource(harmony.labelRes()), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            )
         }
     }
     Text(
-        stringResource(selected.descriptionRes()),
+        stringResource(selected?.descriptionRes() ?: R.string.theme_copy_help),
+        minLines = 2,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )

@@ -54,7 +54,7 @@
     <string name="theme_live_sample">留白阅读。</string>
     <string name="theme_contrast_aa">文字对比度 AA</string>
     <string name="theme_reading_contrast_help">自定义主题将阅读文字对比度保持在4.5:1或以上，包括调暗文字和高亮段落。</string>
-    <string name="theme_copy_help">创建个人副本并固定这些颜色。开启“跟随配色”即可自动生成相应颜色。</string>
+    <string name="theme_copy_help">更改背景或选择配色方案即可生成颜色。编辑副本可固定预设颜色。</string>
     <string name="theme_edit_copy">编辑副本</string>
     <string name="theme_my_themes">我的主题</string>
     <string name="theme_library_help">一起保存颜色与字体。主题应用时会保存主题集合的更改。</string>
@@ -87,4 +87,9 @@
     <string name="theme_save_error">无法保存主题。草稿仍已保留，请重试。</string>
     <string name="theme_saving">正在保存…</string>
     <string name="theme_redo">重做</string>
+    <string name="theme_make_dark">深色</string>
+    <string name="theme_auto_all">全部取消固定</string>
+    <string name="theme_shuffle">随机配色</string>
+    <string name="theme_make_light">浅色</string>
+    <string name="theme_pinned_help">三种强调色均已固定。取消固定其中一种即可尝试不同配色。</string>
 </resources>

@@ -54,7 +54,7 @@
     <string name="theme_live_sample">Raum zum Lesen.</string>
     <string name="theme_contrast_aa">Textkontrast AA</string>
     <string name="theme_reading_contrast_help">Eigene Designs schützen den Textkontrast mit mindestens 4,5:1, auch bei gedimmtem Text und hervorgehobenen Passagen.</string>
-    <string name="theme_copy_help">Erstelle eine eigene Kopie mit diesen fixierten Farben. Aktiviere „Palette folgen“, um einzelne Farben automatisch zu erzeugen.</string>
+    <string name="theme_copy_help">Ändere den Hintergrund oder wähle eine Harmonie, um Farben zu erzeugen. Bearbeite eine Kopie, um die Farben zu fixieren.</string>
     <string name="theme_edit_copy">Kopie bearbeiten</string>
     <string name="theme_my_themes">Meine Designs</string>
     <string name="theme_library_help">Farben und Schriften gemeinsam speichern. Änderungen an der Sammlung werden beim Anwenden gespeichert.</string>
@@ -88,4 +88,9 @@
     <string name="theme_save_error">Designs konnten nicht gespeichert werden. Dein Entwurf bleibt erhalten. Versuche es erneut.</string>
     <string name="theme_saving">Speichern…</string>
     <string name="theme_redo">Wiederholen</string>
+    <string name="theme_make_dark">Dunkel</string>
+    <string name="theme_auto_all">Alle lösen</string>
+    <string name="theme_shuffle">Mischen</string>
+    <string name="theme_make_light">Hell</string>
+    <string name="theme_pinned_help">Alle drei Akzentfarben sind fixiert. Löse eine, um Farbharmonien auszuprobieren.</string>
 </resources>

@@ -54,7 +54,7 @@
     <string name="theme_live_sample">Une place pour lire.</string>
     <string name="theme_contrast_aa">Contraste du texte AA</string>
     <string name="theme_reading_contrast_help">Les thèmes personnalisés maintiennent un contraste du texte de 4,5:1 ou plus, même pour le texte atténué et les passages surlignés.</string>
-    <string name="theme_copy_help">Créez une copie personnelle avec ces couleurs fixées. Activez Suivre la palette pour générer une couleur automatiquement.</string>
+    <string name="theme_copy_help">Modifiez le fond ou choisissez une harmonie pour générer des couleurs. Modifiez une copie pour conserver les couleurs fixes.</string>
     <string name="theme_edit_copy">Modifier une copie</string>
     <string name="theme_my_themes">Mes thèmes</string>
     <string name="theme_library_help">Enregistrez couleurs et polices ensemble. Les modifications de la collection sont enregistrées en appliquant le thème.</string>
@@ -89,4 +89,9 @@
     <string name="theme_save_error">Impossible de sauvegarder les thèmes. Votre brouillon est conservé ; réessayez.</string>
     <string name="theme_saving">Enregistrement…</string>
     <string name="theme_redo">Rétablir</string>
+    <string name="theme_make_dark">Sombre</string>
+    <string name="theme_auto_all">Tout détacher</string>
+    <string name="theme_shuffle">Mélanger</string>
+    <string name="theme_make_light">Clair</string>
+    <string name="theme_pinned_help">Les trois accents sont fixes. Détachez-en un pour explorer les harmonies.</string>
 </resources>

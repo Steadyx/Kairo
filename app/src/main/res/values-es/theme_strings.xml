@@ -54,7 +54,7 @@
     <string name="theme_live_sample">Espacio para leer.</string>
     <string name="theme_contrast_aa">Contraste de texto AA</string>
     <string name="theme_reading_contrast_help">Los temas personalizados mantienen un contraste de texto de al menos 4,5:1, incluso en texto atenuado y pasajes resaltados.</string>
-    <string name="theme_copy_help">Crea una copia personal con estos colores fijados. Activa Seguir paleta para generar cualquier color automáticamente.</string>
+    <string name="theme_copy_help">Cambia el fondo o elige una armonía para generar colores. Edita una copia para fijar los colores originales.</string>
     <string name="theme_edit_copy">Editar una copia</string>
     <string name="theme_my_themes">Mis temas</string>
     <string name="theme_library_help">Guarda colores y fuentes juntos. Los cambios de la colección se guardan al aplicar el tema.</string>
@@ -89,4 +89,9 @@
     <string name="theme_save_error">No se pudieron guardar los temas. Tu borrador sigue aquí; inténtalo de nuevo.</string>
     <string name="theme_saving">Guardando…</string>
     <string name="theme_redo">Rehacer</string>
+    <string name="theme_make_dark">Oscuro</string>
+    <string name="theme_auto_all">Desfijar todo</string>
+    <string name="theme_shuffle">Mezclar</string>
+    <string name="theme_make_light">Claro</string>
+    <string name="theme_pinned_help">Los tres acentos están fijos. Libera uno para probar armonías.</string>
 </resources>
