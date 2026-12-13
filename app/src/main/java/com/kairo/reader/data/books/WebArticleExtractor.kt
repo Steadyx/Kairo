@@ -247,7 +247,7 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         }
         traverse(object : NodeVisitor {
             override fun head(node: Node, depth: Int) {
-                if (node is Element && node.`is`(BLOCK_SELECTOR)) {
+                if (node is Element && node.normalName() in BLOCK_TAGS) {
                     flush()
                     blockDepth += 1
                 }
@@ -258,7 +258,7 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
             }
 
             override fun tail(node: Node, depth: Int) {
-                if (node is Element && node.`is`(BLOCK_SELECTOR)) {
+                if (node is Element && node.normalName() in BLOCK_TAGS) {
                     flush()
                     blockDepth -= 1
                 } else if (blockDepth > 0 && node is Element && node.isBlock) {
@@ -285,7 +285,7 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
 
     private fun String.normalizeText(): String =
         replace(NBSP, ' ')
-            .replace(TEXT_WHITESPACE, " ")
+            .replace(REDUNDANT_WHITESPACE, " ")
             .trim()
 
     private fun String.removeSiteSuffix(host: String): String {
@@ -321,7 +321,6 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         private const val HEADING_SCORE = 120
         private const val NBSP = '\u00A0'
         private val PARAGRAPH_SPLIT = Regex("\\n{2,}")
-        private val TEXT_WHITESPACE = Regex("\\s+")
         private val TITLE_SEPARATORS = listOf("|", "-", "–", "—")
         private const val REMOVABLE_SELECTOR =
             "script, style, noscript, svg, canvas, iframe, nav, aside, form, button, " +
@@ -331,7 +330,7 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
                 "[class*=entry-content], [class*=story], [class*=content], body"
         private const val MAIN_CANDIDATE_SELECTOR = "main, [role=main]"
         private val RELATED_CONTENT_CLASS = Regex("(?:^|[-_])(related|recommended|recommendations)(?:$|[-_])", RegexOption.IGNORE_CASE)
-        private const val BLOCK_SELECTOR = "h1, h2, h3, p, li, blockquote, pre"
+        private val BLOCK_TAGS = setOf("h1", "h2", "h3", "p", "li", "blockquote", "pre")
         private val REQUEST_PROFILES =
             listOf(
                 RequestProfile(

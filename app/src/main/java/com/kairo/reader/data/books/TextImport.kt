@@ -41,6 +41,7 @@ internal object TextImportParser {
         val lines = stripFrontMatter(normalizedSource.lines())
         val explicitHeading =
             lines.firstNotNullOfOrNull { line ->
+                if ('#' !in line) return@firstNotNullOfOrNull null
                 MARKDOWN_HEADING.matchEntire(line.trim())
                     ?.groupValues
                     ?.get(2)
@@ -86,7 +87,7 @@ internal object TextImportParser {
             if (paragraph.isEmpty()) return
             val text = cleanInlineMarkdown(paragraph.joinToString(" "))
             if (text.isNotBlank()) {
-                blocks += TextBlock(text, "<p>${escapeHtml(text)}</p>")
+                blocks += TextBlock(text, "<p>${text.escapeBookHtml()}</p>")
             }
             paragraph.clear()
         }
@@ -100,7 +101,7 @@ internal object TextImportParser {
                     prefix = "<$tag>",
                     postfix = "</$tag>",
                     separator = "",
-                ) { item -> "<li>${escapeHtml(item)}</li>" }
+                ) { item -> "<li>${item.escapeBookHtml()}</li>" }
             blocks += TextBlock(plain, html)
             listItems.clear()
         }
@@ -109,7 +110,7 @@ internal object TextImportParser {
             if (codeLines.isEmpty()) return
             val text = codeLines.joinToString("\n").trim()
             if (text.isNotBlank()) {
-                blocks += TextBlock(text, "<pre>${escapeHtml(text)}</pre>")
+                blocks += TextBlock(text, "<pre>${text.escapeBookHtml()}</pre>")
             }
             codeLines.clear()
         }
@@ -141,7 +142,7 @@ internal object TextImportParser {
                 if (!skippedTitleHeading && titleHeading != null && text == titleHeading) {
                     skippedTitleHeading = true
                 } else if (text.isNotBlank()) {
-                    blocks += TextBlock(text, "<h$level>${escapeHtml(text)}</h$level>")
+                    blocks += TextBlock(text, "<h$level>${text.escapeBookHtml()}</h$level>")
                 }
                 return@forEach
             }
@@ -162,7 +163,7 @@ internal object TextImportParser {
                 flushList()
                 val text = cleanInlineMarkdown(trimmed.trimStart('>', ' '))
                 if (text.isNotBlank()) {
-                    blocks += TextBlock(text, "<blockquote>${escapeHtml(text)}</blockquote>")
+                    blocks += TextBlock(text, "<blockquote>${text.escapeBookHtml()}</blockquote>")
                 }
                 return@forEach
             }
@@ -194,7 +195,12 @@ internal object TextImportParser {
         return firstLine.trimEnd('.', ':', ';', '!', '?').takeIf(String::isNotBlank)
     }
 
-    private fun cleanInlineMarkdown(value: String): String =
+    private fun cleanInlineMarkdown(value: String): String {
+        val text = if (INLINE_MARKER.containsMatchIn(value)) stripInlineMarkdown(value) else value
+        return text.replace(REDUNDANT_WHITESPACE, " ").trim()
+    }
+
+    private fun stripInlineMarkdown(value: String): String =
         value
             .replace(MARKDOWN_IMAGE) { match -> match.groupValues[1] }
             .replace(MARKDOWN_LINK) { match -> match.groupValues[1] }
@@ -210,24 +216,6 @@ internal object TextImportParser {
             .replace(STRIKETHROUGH) { match -> match.groupValues[1] }
             .replace(EMPHASIS_MARKERS, "")
             .replace(ESCAPED_MARKDOWN) { match -> match.groupValues[1] }
-            .replace(WHITESPACE, " ")
-            .trim()
-
-    private fun escapeHtml(value: String): String =
-        buildString(value.length) {
-            value.forEach { character ->
-                append(
-                    when (character) {
-                        '&' -> "&amp;"
-                        '<' -> "&lt;"
-                        '>' -> "&gt;"
-                        '"' -> "&quot;"
-                        '\'' -> "&#39;"
-                        else -> character
-                    }
-                )
-            }
-        }
 
     private data class TextBlock(val plainText: String, val html: String)
 
@@ -240,6 +228,7 @@ internal object TextImportParser {
     private val LIST_ITEM = Regex("^(?:([-+*]|\\d+[.)]))\\s+(.+)$")
     private val FENCE = Regex("^(```|~~~).*$")
     private val HORIZONTAL_RULE = Regex("^([-*_])(?:\\s*\\1){2,}\\s*$")
+    private val INLINE_MARKER = Regex("""[\[<`~*_\\]""")
     private val MARKDOWN_IMAGE = Regex("!\\[([^]]*)]\\([^)]*\\)")
     private val MARKDOWN_LINK = Regex("\\[([^]]+)]\\([^)]*\\)")
     private val AUTOLINK = Regex("<(https?://[^>]+)>")

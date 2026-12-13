@@ -60,6 +60,21 @@ class LibraryScreenTest {
         )
 
     @Test
+    fun importOverlayOnlyAppearsIfTheImportLastsUntilTheFirstProgressUpdate() {
+        val state = mutableStateOf(ImportUiState(isImporting = true, fileName = "Novel.epub"))
+        composeRule.setContent {
+            KairoTheme { ImportProgressOverlay(state.value) }
+        }
+        val title = composeRule.onNodeWithText(composeRule.activity.getString(R.string.import_status_title))
+        title.assertDoesNotExist()
+        composeRule.runOnIdle { state.value = state.value.copy(progress = 0.08f) }
+        title.assertIsDisplayed()
+        composeRule.onNodeWithText("Novel.epub").assertIsDisplayed()
+        composeRule.runOnIdle { state.value = ImportUiState() }
+        title.assertDoesNotExist()
+    }
+
+    @Test
     fun importHintsGiveWayToReadingProgressAfterAddingABook() {
         val books = mutableStateOf(emptyList<Book>())
         composeRule.setContent {

@@ -51,6 +51,6 @@ internal data class MobiImageExtraction(
     val recindexBase: Int?,
 )
 
-internal data class MobiChapterSlice(val start: Int, val end: Int, val title: String?, val htmlContent: String,)
+internal data class MobiChapterSlice(val start: Int, val end: Int, val title: String?, val htmlContent: String, val plainText: String,)
 
 internal data class TocEntry(val filepos: Int, val title: String,)

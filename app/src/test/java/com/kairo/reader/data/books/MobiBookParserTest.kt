@@ -13,6 +13,20 @@ class MobiBookParserTest {
     private val contentProcessor = MobiContentProcessor()
 
     @Test
+    fun splitChaptersKeepsTextInSyncWithCleanedMarkup() {
+        val html = "<head><title>Hidden</title></head><p>Intro &amp; notes</p>" +
+            "<h1>One</h1><p>First<span class='PAGE-BREAK'/>page</p><h2>Two</h2><p>Last</p>"
+        val chapters = contentProcessor.splitHtmlIntoChapters(html, "Book")
+
+        assertEquals(3, chapters.size)
+        assertEquals("Intro & notes", chapters.first().plainText)
+        assertTrue(chapters[1].plainText.contains("First\u000Cpage"))
+        chapters.forEach { chapter ->
+            assertEquals(contentProcessor.extractPlainText(chapter.htmlContent), chapter.plainText)
+        }
+    }
+
+    @Test
     fun supportsMobiPrcAndAzwCaseInsensitively() {
         assertTrue(parser.supports("mobi"))
         assertTrue(parser.supports("PRC"))

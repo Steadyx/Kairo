@@ -8,6 +8,12 @@ import org.junit.Test
 
 class PdfParserEngineTest {
     @Test
+    fun normalizePdfPageTextPreservesEmptyLinesAcrossMixedLineEndings() {
+        val raw = "One\t two\r\nthree\r\u0000\nFour\u000B\u000Cfive"
+        assertEquals("One two three\n\nFour five", PdfParserEngine.normalizePdfPageText(raw))
+    }
+
+    @Test
     fun normalizePdfPageTextJoinsWrappedLinesAndDehyphenatesWords() {
         val normalized =
             PdfParserEngine.normalizePdfPageText(

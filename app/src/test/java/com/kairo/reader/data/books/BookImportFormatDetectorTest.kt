@@ -31,6 +31,14 @@ class BookImportFormatDetectorTest {
     }
 
     @Test
+    fun detectRequiresTheCompletePdfHeaderWithinTheScanWindow() {
+        assertNull(BookImportFormatDetector.detect(ByteArrayInputStream("%PDF".toByteArray())))
+        val bytes = (" ".repeat(1019) + "%PDF-").toByteArray()
+        assertEquals("pdf", BookImportFormatDetector.detect(ByteArrayInputStream(bytes)))
+        assertNull(BookImportFormatDetector.detect(ByteArrayInputStream(byteArrayOf(0) + bytes)))
+    }
+
+    @Test
     fun detectedPdfMatchesCanonicalPdfExtensions() {
         val bytes = "%PDF-1.7\n".toByteArray()
 

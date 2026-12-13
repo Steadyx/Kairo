@@ -21,6 +21,7 @@ internal fun findLinkedAuxiliaryChapters(
         }
     }
     navigationHrefs.forEach { (baseDir, href) -> addTarget(baseDir, href) }
+    if (visited.containsAll(manifestPaths)) return auxiliary
     while (queue.isNotEmpty()) {
         val path = queue.removeFirst()
         val html = readHtml(path) ?: continue

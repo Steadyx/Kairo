@@ -128,15 +128,13 @@ internal object ImportFingerprint {
         update(0.toByte())
     }
 
-    private fun MessageDigest.hexDigest(): String =
-        digest().joinToString(separator = "") { "%02x".format(it.toInt() and BYTE_MASK) }
+    private fun MessageDigest.hexDigest(): String = digest().toHexString()
 
     private val WHITESPACE = Regex("\\s+")
     private const val SOURCE_PREFIX = "source:"
     private const val SHA_256_HEX_LENGTH = 64
     private const val MAX_SOURCE_BYTES = 256L * 1024L * 1024L
     private const val BUFFER_SIZE = 64 * 1024
-    private const val BYTE_MASK = 0xFF
 }
 
 internal class ImportSourceTooLargeException(maxBytes: Long) :

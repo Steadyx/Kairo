@@ -237,8 +237,9 @@ private class Fb2MarkupRenderer(private val resolveImage: (String) -> String?,) 
         fallbackTitle: String?,
     ): Fb2ChapterDraft {
         val imagePaths = mutableListOf<String>()
-        val html = renderElement(element, imagePaths, isRoot = true).trim()
-        val plainText = contentRewriter.extractPlainText(html)
+        val text = StringBuilder()
+        val html = renderChildren(element, imagePaths, text).trim()
+        val plainText = contentRewriter.normalizePlainText(text.toString())
         val title = element.firstDirectChildNamed("title")?.toFb2Title() ?: fallbackTitle
         return Fb2ChapterDraft(
             title = title,
@@ -251,39 +252,45 @@ private class Fb2MarkupRenderer(private val resolveImage: (String) -> String?,) 
     private fun renderElement(
         element: Element,
         imagePaths: MutableList<String>,
-        isRoot: Boolean = false,
+        text: StringBuilder,
     ): String {
-        val tagName = element.localNameValue().lowercase(Locale.ROOT)
-        if (tagName == "image") return renderImage(element, imagePaths)
-        val children = renderChildren(element, imagePaths)
-        if (isRoot) return children
-        return when (tagName) {
-            "title" -> "<h2>$children</h2>"
-            "subtitle" -> "<h3>$children</h3>"
-            "p", "v", "text-author", "date" -> "<p>$children</p>"
-            "empty-line" -> "<p><br></p>"
-            "emphasis" -> "<em>$children</em>"
-            "strong" -> "<strong>$children</strong>"
-            "strikethrough" -> "<s>$children</s>"
-            "code" -> "<code>$children</code>"
-            "sup" -> "<sup>$children</sup>"
-            "sub" -> "<sub>$children</sub>"
-            "section", "epigraph", "poem", "stanza", "cite", "annotation" -> "<section>$children</section>"
-            "a", "style" -> children
-            else -> children
+        val tag = when (val name = element.localNameValue().lowercase(Locale.ROOT)) {
+            "image" -> return renderImage(element, imagePaths)
+            "empty-line" -> {
+                text.append("\n\n\n")
+                return "<p><br></p>"
+            }
+            "title" -> "h2"
+            "subtitle" -> "h3"
+            "p", "v", "text-author", "date" -> "p"
+            "emphasis" -> "em"
+            "strong", "code", "sup", "sub" -> name
+            "strikethrough" -> "s"
+            "section", "epigraph", "poem", "stanza", "cite", "annotation" -> "section"
+            else -> return renderChildren(element, imagePaths, text)
         }
+        val block = EpubMarkupInspector.isBlockElement(tag)
+        if (block) text.append('\n')
+        val children = renderChildren(element, imagePaths, text)
+        if (block) text.append('\n')
+        return "<$tag>$children</$tag>"
     }
 
     private fun renderChildren(
         parent: Element,
         imagePaths: MutableList<String>,
+        text: StringBuilder,
     ): String {
         val html = StringBuilder()
         val nodes = parent.childNodes
         for (index in 0 until nodes.length) {
             when (val child = nodes.item(index)) {
-                is Element -> html.append(renderElement(child, imagePaths))
-                else -> if (child.nodeType == Node.TEXT_NODE) html.append(child.nodeValue.orEmpty().escapeBookHtml())
+                is Element -> html.append(renderElement(child, imagePaths, text))
+                else -> if (child.nodeType == Node.TEXT_NODE) {
+                    val escaped = child.nodeValue.orEmpty().escapeBookHtml()
+                    html.append(escaped)
+                    text.append(escaped)
+                }
             }
         }
         return html.toString()

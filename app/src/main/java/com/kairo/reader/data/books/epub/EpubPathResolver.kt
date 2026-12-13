@@ -92,6 +92,10 @@ internal object EpubPathResolver {
         val base = trimmed.substringBefore('#').substringBefore('?').trim()
         if (base.isBlank()) return emptyList()
 
+        if (base.all { isUnreservedAscii(it.code) }) {
+            return listOfNotNull(base.removePrefix("./").trimStart('/').takeIf(String::isNotBlank))
+        }
+
         val variants = LinkedHashSet<String>()
         fun addVariant(value: String) {
             if (value.isNotBlank()) variants.add(value)

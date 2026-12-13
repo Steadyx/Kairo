@@ -31,17 +31,17 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jsoup.HttpStatusException
 
-private const val IMPORT_COMPLETE_HOLD_MS = 200L
-private const val URL_IMPORT_COMPLETE_HOLD_MS = 40L
 private const val IMPORT_PROGRESS_UPDATE_MS = 120L
 private const val IMPORT_PROGRESS_FAST_CAP = 0.92f
 private const val IMPORT_PROGRESS_SLOW_CAP = 0.985f
@@ -160,8 +160,11 @@ internal class ImportCoordinatorViewModel(
     private val resources: Resources = container.resources
 
     fun importFile(uri: Uri): Boolean =
-        handleImport(lookupDisplayName = { lookupFileName(uri) }) {
-            container.libraryRepository.import(uri)
+        handleImport {
+            val displayName = lookupFileName(uri)
+            currentCoroutineContext().ensureActive()
+            _state.update { it.copy(fileName = displayName) }
+            container.libraryRepository.import(uri, displayName)
         }
 
     fun importUrl(
@@ -170,7 +173,6 @@ internal class ImportCoordinatorViewModel(
     ): Boolean =
         handleImport(
             displayName = resolveImportUrlName(rawUrl),
-            completionHoldMs = URL_IMPORT_COMPLETE_HOLD_MS,
             onImported = { importResult ->
                 if (openReaderOnSuccess) {
                     emitEvent(ImportCoordinatorEvent.OpenReader(importResult.book.id.value))
@@ -186,7 +188,6 @@ internal class ImportCoordinatorViewModel(
     ): Boolean =
         handleImport(
             displayName = request.title?.takeIf(String::isNotBlank),
-            completionHoldMs = URL_IMPORT_COMPLETE_HOLD_MS,
             onImported = { importResult ->
                 if (openReaderOnSuccess) {
                     emitEvent(ImportCoordinatorEvent.OpenReader(importResult.book.id.value))
@@ -198,8 +199,6 @@ internal class ImportCoordinatorViewModel(
 
     private fun handleImport(
         displayName: String? = null,
-        lookupDisplayName: (() -> String?)? = null,
-        completionHoldMs: Long = IMPORT_COMPLETE_HOLD_MS,
         onImported: (BookImportResult) -> Unit = {},
         importBook: suspend () -> BookImportResult,
     ): Boolean {
@@ -212,12 +211,7 @@ internal class ImportCoordinatorViewModel(
             )
         viewModelScope.launch {
             val result = try {
-                val outcome = importWithProgress(lookupDisplayName, importBook)
-                if (outcome.isSuccess) {
-                    _state.value = _state.value.copy(progress = 1f)
-                    delay(completionHoldMs)
-                }
-                outcome
+                importWithProgress(importBook)
             } finally {
                 _state.value = ImportUiState()
             }
@@ -263,20 +257,15 @@ internal class ImportCoordinatorViewModel(
     }
 
     private suspend fun importWithProgress(
-        lookupDisplayName: (() -> String?)?,
         importBook: suspend () -> BookImportResult,
     ): Result<BookImportResult> = coroutineScope {
         val progressJob = launch {
             driveImportProgress { progress ->
-                _state.value = _state.value.copy(progress = progress)
+                _state.update { it.copy(progress = progress) }
             }
         }
         try {
             runCatching {
-                if (lookupDisplayName != null) {
-                    val name = withContext(container.dispatcherProvider.io) { lookupDisplayName() }
-                    _state.value = _state.value.copy(fileName = name)
-                }
                 withContext(container.dispatcherProvider.io) { importBook() }
             }.onFailure { if (it is CancellationException) throw it }
         } finally {
@@ -362,7 +351,6 @@ private fun Throwable.rootCause(): Throwable {
 
 private suspend fun driveImportProgress(onUpdate: (Float) -> Unit) {
     var progress = 0f
-    onUpdate(progress)
     while (currentCoroutineContext().isActive && progress < IMPORT_PROGRESS_SLOW_CAP) {
         delay(IMPORT_PROGRESS_UPDATE_MS)
         progress =

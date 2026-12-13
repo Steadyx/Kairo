@@ -7,7 +7,7 @@ import com.kairo.reader.core.model.Chapter
 import kotlinx.coroutines.flow.Flow
 
 interface BookRepository {
-    suspend fun importBook(uri: Uri): BookImportResult
+    suspend fun importBook(uri: Uri, displayName: String? = null): BookImportResult
 
     suspend fun importUrl(rawUrl: String): BookImportResult
 

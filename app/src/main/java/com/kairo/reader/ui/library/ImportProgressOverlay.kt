@@ -3,13 +3,12 @@
 package com.kairo.reader.ui.library
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -48,19 +47,15 @@ fun ImportProgressOverlay(
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
-        visible = state.isImporting,
+        // Avoid flashing the overlay for imports that finish before the first progress tick.
+        visible = state.isImporting && state.progress > 0f,
         enter =
         fadeIn(animationSpec = tween(IMPORT_ENTER_DURATION_MS)) +
             scaleIn(
                 animationSpec = tween(IMPORT_ENTER_DURATION_MS, easing = FastOutSlowInEasing),
                 initialScale = 0.96f,
             ),
-        exit =
-        fadeOut(animationSpec = tween(IMPORT_EXIT_DURATION_MS)) +
-            scaleOut(
-                animationSpec = tween(IMPORT_EXIT_DURATION_MS, easing = FastOutSlowInEasing),
-                targetScale = 0.98f,
-            ),
+        exit = ExitTransition.None,
     ) {
         val animatedProgress by animateFloatAsState(
             targetValue = state.progress.coerceIn(0f, 1f),
@@ -137,6 +132,5 @@ fun ImportProgressOverlay(
 }
 
 private const val IMPORT_ENTER_DURATION_MS = 220
-private const val IMPORT_EXIT_DURATION_MS = 180
 private const val IMPORT_PROGRESS_DURATION_MS = 280
 private const val PERCENT_SCALE = 100

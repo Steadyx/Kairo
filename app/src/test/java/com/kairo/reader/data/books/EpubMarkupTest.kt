@@ -7,6 +7,16 @@ import org.junit.Test
 
 internal class EpubMarkupTest : EpubParserTestBase() {
     @Test
+    fun mixedWhitespacePreservesAnchorOffsetsAndImageTagsIgnoreCase() {
+        val html = """<p>A  B&#9;C &#9; <span id="target">D</span><IMG SRC="figure.png"/></p>"""
+        val content = contentRewriter.extractPlainTextWithAnchors(html)
+
+        assertEquals("A B C D", content.text)
+        assertEquals(6, content.anchorOffsets["target"])
+        assertEquals(listOf("figure.png"), contentRewriter.extractImageSrcs(html))
+    }
+
+    @Test
     fun extractPlainTextKeepsInlinePageBreakContent() {
         val html =
             "<p>Indiana and" +

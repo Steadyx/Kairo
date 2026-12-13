@@ -207,7 +207,7 @@ private class FakeAnnotationRepository(private val annotations: Flow<List<SavedA
 private class FakeBookRepository(private val books: Flow<List<Book>>) : BookRepository {
     override fun observeBooks() = books
 
-    override suspend fun importBook(uri: Uri): BookImportResult = error("Not used")
+    override suspend fun importBook(uri: Uri, displayName: String?): BookImportResult = error("Not used")
 
     override suspend fun importUrl(rawUrl: String): BookImportResult = error("Not used")
 
