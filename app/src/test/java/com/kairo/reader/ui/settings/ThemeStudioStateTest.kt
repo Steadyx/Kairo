@@ -33,9 +33,14 @@ class ThemeStudioStateTest {
     @Test
     fun aWholeSliderGestureIsOneUndoStepAndRetainsFonts() {
         val state = ThemeStudioState(original)
-        state.beginEdit()
-        repeat(40) { state.design(state.draft.design.copy(custom = CustomTheme(background = it))) }
+        repeat(40) {
+            state.beginEdit()
+            state.design(state.draft.design.copy(custom = CustomTheme(background = it)))
+            assertEquals(it, state.draft.design.custom.background)
+            assertEquals(original, state.settledDraft)
+        }
         state.endEdit()
+        assertEquals(state.draft, state.settledDraft)
         state.undo()
         assertEquals(original, state.draft)
         assertFalse(state.canUndo)

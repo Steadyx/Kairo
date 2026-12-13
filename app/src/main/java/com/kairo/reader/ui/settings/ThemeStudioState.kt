@@ -1,6 +1,7 @@
 package com.kairo.reader.ui.settings
 
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -8,10 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.structuralEqualityPolicy
 import com.kairo.reader.core.model.SavedTheme
 import com.kairo.reader.core.model.ThemeDesign
 import com.kairo.reader.core.model.decodeThemeDesign
 import com.kairo.reader.data.preferences.ThemeLibraryCodec
+import com.kairo.reader.ui.theme.materialColorScheme
 import org.json.JSONObject
 
 internal data class ThemeStudioDraft(val design: ThemeDesign, val saved: List<SavedTheme>) {
@@ -35,20 +38,28 @@ internal class ThemeStudioState(
     var locked by mutableStateOf(false)
     private val history = mutableStateListOf<ThemeStudioDraft>().apply { addAll(previous.takeLast(MAX_UNDO)) }
     private val future = mutableStateListOf<ThemeStudioDraft>().apply { addAll(undone.takeLast(MAX_UNDO)) }
-    private var continuousEdit = false
+
+    // Keep app-wide theme and editor controls stable while the live preview follows the gesture.
+    private var editStart by mutableStateOf<ThemeStudioDraft?>(null)
+    val settledDraft by derivedStateOf(structuralEqualityPolicy()) { editStart ?: draft }
+    val previewScheme by derivedStateOf { draft.design.theme.materialColorScheme(draft.design.custom) }
     private var recordedEdit = false
     val canUndo: Boolean get() = history.isNotEmpty() && !locked
     val canRedo: Boolean get() = future.isNotEmpty() && !locked
 
     fun beginEdit() {
-        continuousEdit = true
+        if (editStart == null) editStart = draft
     }
     fun endEdit() {
-        continuousEdit = false
+        editStart = null
         recordedEdit = false
     }
 
     fun change(next: ThemeStudioDraft, resetEditor: Boolean = false) {
+        if (recordedEdit && !resetEditor) {
+            if (!locked) draft = next
+            return
+        }
         Snapshot.withMutableSnapshot {
             if (locked) return@withMutableSnapshot
             if (next == draft) {
@@ -59,11 +70,11 @@ internal class ThemeStudioState(
                 return@withMutableSnapshot
             }
             future.clear()
-            if (!continuousEdit || !recordedEdit) {
+            if (!recordedEdit) {
                 if (history.size == MAX_UNDO) history.removeAt(0)
                 history.add(draft)
             }
-            recordedEdit = continuousEdit
+            recordedEdit = editStart != null
             draft = next
             if (resetEditor) {
                 endEdit()

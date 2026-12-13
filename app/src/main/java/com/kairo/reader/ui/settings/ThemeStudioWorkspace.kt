@@ -111,7 +111,7 @@ private fun ColumnScope.StudioControls(
     controls: @Composable ColumnScope.(ThemeStudioDraft) -> Unit,
 ) {
     val revision = state.revision
-    val draft = state.draft
+    val draft = state.settledDraft
     key(revision) {
         SecondaryTabRow(
             selectedTabIndex = section.ordinal,

@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Fullscreen
@@ -24,7 +25,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,8 +35,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -51,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import com.kairo.reader.R
 import com.kairo.reader.core.model.HighlightColor
 import com.kairo.reader.core.model.ReaderTheme
-import com.kairo.reader.core.model.ThemeDesign
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.UserPreferences
@@ -75,7 +78,7 @@ internal enum class ThemePreviewKind(val label: Int) {
 @Composable
 internal fun ThemeLivePreview(
     preferences: UserPreferences,
-    design: ThemeDesign,
+    state: ThemeStudioState,
     kind: ThemePreviewKind,
     onKindChange: (ThemePreviewKind) -> Unit,
     expanded: Boolean,
@@ -121,13 +124,14 @@ internal fun ThemeLivePreview(
         }
         key(kind) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+                Modifier.fillMaxSize().graphicsLayer().drawBehind { drawRect(state.previewScheme.background) }
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
             ) {
                 when (kind) {
-                    ThemePreviewKind.READER -> ThemeReaderPreview(preferences, design, expanded)
-                    ThemePreviewKind.RSVP -> ThemeRsvpPreview(preferences, design)
-                    ThemePreviewKind.INTERFACE -> ThemeInterfacePreview()
+                    ThemePreviewKind.READER -> ThemeReaderPreview(preferences, state, expanded)
+                    ThemePreviewKind.RSVP -> ThemeRsvpPreview(preferences, state)
+                    ThemePreviewKind.INTERFACE -> ThemeInterfacePreview(state)
                 }
             }
         }
@@ -157,9 +161,11 @@ internal fun ThemeContrast(preferences: UserPreferences) {
 }
 
 @Composable
-private fun ThemeReaderPreview(preferences: UserPreferences, design: ThemeDesign, expanded: Boolean) {
-    val scheme = MaterialTheme.colorScheme
-    val body = readingColor(scheme.onBackground.copy(alpha = preferences.readerTextBrightness))
+private fun ThemeReaderPreview(preferences: UserPreferences, state: ThemeStudioState, expanded: Boolean) {
+    val design = state.draft.design
+    val scheme = state.previewScheme
+    val requested = scheme.onBackground.copy(alpha = preferences.readerTextBrightness)
+    val body = readingColor(requested, scheme.background, design.theme == ReaderTheme.CUSTOM)
     val highlight = HighlightColor.YELLOW.displayColor().copy(alpha = 0.18f)
     val highlightedText = if (design.theme == ReaderTheme.CUSTOM) readerSpanColor(body, scheme.background, listOf(highlight)) else body
     Text(
@@ -194,11 +200,13 @@ private fun ThemeReaderPreview(preferences: UserPreferences, design: ThemeDesign
 }
 
 @Composable
-private fun ThemeRsvpPreview(preferences: UserPreferences, design: ThemeDesign) {
+private fun ThemeRsvpPreview(preferences: UserPreferences, state: ThemeStudioState) {
+    val design = state.draft.design
+    val scheme = state.previewScheme
     val sample = stringResource(R.string.theme_preview_word)
     val config = preferences.rsvpConfig
     Column(Modifier.fillMaxWidth().heightIn(min = 112.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.theme_preview_paused), style = MaterialTheme.typography.labelSmall)
+        Text(stringResource(R.string.theme_preview_paused), style = MaterialTheme.typography.labelSmall, color = scheme.onBackground)
         OrpAlignedText(
             tokens = listOf(
                 Token(
@@ -215,7 +223,7 @@ private fun ThemeRsvpPreview(preferences: UserPreferences, design: ThemeDesign) 
                 design.timedFont.composeFontFamily(),
                 resolveFontWeight(preferences.rsvpFontWeight)
             ),
-            colors = rememberRsvpTextColors(preferences.rsvpTextBrightness, config),
+            colors = rememberRsvpTextColors(preferences.rsvpTextBrightness, config, scheme, design.theme == ReaderTheme.CUSTOM),
             layout = OrpTextLayout(
                 0f,
                 false,
@@ -231,25 +239,31 @@ private fun ThemeRsvpPreview(preferences: UserPreferences, design: ThemeDesign) 
 }
 
 @Composable
-private fun ThemeInterfacePreview() {
-    val scheme = MaterialTheme.colorScheme
+private fun ThemeInterfacePreview(state: ThemeStudioState) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.theme_live_sample), style = MaterialTheme.typography.titleLarge)
-        Surface(color = scheme.surfaceContainer, contentColor = scheme.onSurfaceVariant, shape = MaterialTheme.shapes.medium) {
-            Text(stringResource(R.string.theme_preview_paragraph), Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
-        }
+        BasicText(
+            stringResource(R.string.theme_live_sample),
+            style = MaterialTheme.typography.titleLarge,
+            color = ColorProducer { state.previewScheme.onBackground }
+        )
+        BasicText(
+            stringResource(R.string.theme_preview_paragraph),
+            Modifier.clip(MaterialTheme.shapes.medium).drawBehind { drawRect(state.previewScheme.surfaceContainer) }.padding(12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = ColorProducer { state.previewScheme.onSurfaceVariant }
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(color = scheme.primary, contentColor = scheme.onPrimary, shape = CircleShapeForPreview) {
-                Text(
-                    stringResource(R.string.theme_preview_continue),
-                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-            Text(
+            BasicText(
+                stringResource(R.string.theme_preview_continue),
+                Modifier.clip(CircleShapeForPreview).drawBehind { drawRect(state.previewScheme.primary) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = ColorProducer { state.previewScheme.onPrimary }
+            )
+            BasicText(
                 stringResource(R.string.theme_preview_link),
                 Modifier.padding(vertical = 10.dp),
-                color = scheme.tertiary,
+                color = ColorProducer { state.previewScheme.tertiary },
                 style = MaterialTheme.typography.labelLarge
             )
         }

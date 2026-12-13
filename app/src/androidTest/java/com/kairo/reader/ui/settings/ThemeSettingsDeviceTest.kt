@@ -15,6 +15,7 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,6 +39,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,7 @@ import com.kairo.reader.core.model.CustomTheme
 import com.kairo.reader.core.model.ReaderTheme
 import com.kairo.reader.core.model.RsvpFontFamily
 import com.kairo.reader.core.model.UserPreferences
+import com.kairo.reader.core.model.themeColorHex
 import com.kairo.reader.ui.theme.KairoTheme
 import java.io.File
 import org.junit.After
@@ -238,6 +241,39 @@ class ThemeSettingsDeviceTest {
     }
 
     @Test
+    fun dragUpdatesThePageLiveAndPublishesOneAppThemeOnRelease() {
+        val custom = CustomTheme(background = 0xFF315D88.toInt())
+        var appBackground = Color.Unspecified
+        rule.setContent {
+            KairoTheme(readerTheme = ReaderTheme.CUSTOM, customTheme = custom) {
+                val background = MaterialTheme.colorScheme.background
+                SideEffect { appBackground = background }
+                ThemeSettingsScreen(UserPreferences(readerTheme = ReaderTheme.CUSTOM, customTheme = custom), { _, _ -> }, {})
+            }
+        }
+        val slider = rule.onNodeWithContentDescription(rule.activity.getString(R.string.theme_hue)).performScrollTo()
+        fun pageColor(): Int {
+            val page = rule.onNodeWithTag("theme-live-preview").captureToImage().asAndroidBitmap()
+            return page.getPixel(2, page.height / 2)
+        }
+        assertEquals(custom.background, pageColor())
+        slider.performTouchInput {
+            down(center)
+            moveTo(percentOffset(0.3f, 0.5f))
+        }
+        val first = pageColor()
+        slider.performTouchInput { moveTo(percentOffset(0.1f, 0.5f)) }
+        val last = pageColor()
+        assertTrue(first != custom.background && last != first)
+        rule.runOnIdle { assertEquals(custom.background, appBackground.toArgb()) }
+        slider.performTouchInput { up() }
+        rule.runOnIdle { assertEquals(last, appBackground.toArgb()) }
+        node(R.string.theme_hex).performScrollTo().assertTextContains(themeColorHex(last))
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.theme_undo)).performClick()
+        rule.runOnIdle { assertEquals(custom.background, appBackground.toArgb()) }
+    }
+
+    @Test
     fun draggingKeepsPreviewAndControlsAnchored() {
         rule.setContent { KairoTheme { ThemeSettingsScreen(UserPreferences(), { _, _ -> }, {}) } }
         node(R.string.theme_tab_colours).performClick()
@@ -326,7 +362,10 @@ class ThemeSettingsDeviceTest {
                 }
             }
         }
-        node(R.string.theme_hex).performScrollTo().performTextReplacement("#12")
+        // Compare the same viewport on both sides of the tab switch, without opening the keyboard.
+        node(R.string.theme_hex).performScrollTo().performSemanticsAction(SemanticsActions.SetText) {
+            assertTrue(it(AnnotatedString("#12")))
+        }
         val scrollBefore = rule.onNodeWithTag("theme-controls").fetchSemanticsNode()
             .config[SemanticsProperties.VerticalScrollAxisRange].value()
         assertTrue("Fixture must scroll the colour tab", scrollBefore > 0f)

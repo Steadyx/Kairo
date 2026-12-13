@@ -2,16 +2,17 @@
 
 package com.kairo.reader.ui.settings
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -20,10 +21,10 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Shuffle
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,7 +36,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorProducer
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -80,7 +86,7 @@ internal fun CustomTheme.withRole(role: ThemeColorRole, value: Int?): CustomThem
 
 @Composable
 internal fun ThemeColourTools(state: ThemeStudioState, valid: Boolean, onValidityChange: (Boolean) -> Unit) {
-    val design = state.draft.design
+    val design = state.settledDraft.design
     val custom = design.theme == ReaderTheme.CUSTOM
     val focus = LocalFocusManager.current
     val base = if (custom) {
@@ -127,8 +133,7 @@ internal fun ThemeColourTools(state: ThemeStudioState, valid: Boolean, onValidit
     ThemePaletteEditor(
         theme = editable,
         onValidityChange = onValidityChange,
-        onEditStart = state::beginEdit,
-        onEditFinished = state::endEdit,
+        state = state,
         onChange = { role, value ->
             val seed = if (role == ThemeColorRole.BACKGROUND) base else editable
             state.design(design.copy(custom = seed.withRole(role, value), theme = ReaderTheme.CUSTOM))
@@ -140,21 +145,20 @@ internal fun ThemeColourTools(state: ThemeStudioState, valid: Boolean, onValidit
 private fun ThemePaletteEditor(
     theme: CustomTheme,
     onValidityChange: (Boolean) -> Unit,
-    onEditStart: () -> Unit,
-    onEditFinished: () -> Unit,
+    state: ThemeStudioState,
     onChange: (ThemeColorRole, Int?) -> Unit,
 ) {
     val focus = LocalFocusManager.current
     var editing by rememberSaveable { mutableStateOf(ThemeColorRole.BACKGROUND) }
     val scheme = remember(theme) { theme.materialColorScheme() }
-    val colors = listOf(scheme.background, scheme.surface, scheme.onBackground, scheme.primary, scheme.secondary, scheme.tertiary)
+    val effective = scheme.roleColor(editing).toArgb()
     LazyRow(Modifier.fillMaxWidth().testTag("theme-role-list"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(ThemeColorRole.entries, key = { _, role -> role.name }) { index, role ->
+        items(ThemeColorRole.entries, key = { it.name }) { role ->
             val stateLabel = stringResource(if (theme.roleValue(role) == null) R.string.theme_auto else R.string.theme_pinned)
             Column(
                 Modifier.semantics { stateDescription = stateLabel }.selectable(editing == role, role = Role.RadioButton, onClick = {
                     focus.clearFocus()
-                    onEditFinished()
+                    state.endEdit()
                     if (editing != role) {
                         onValidityChange(true)
                         editing = role
@@ -163,16 +167,22 @@ private fun ThemePaletteEditor(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Surface(
-                    Modifier.size(40.dp),
-                    shape = CircleShape,
-                    color = colors[index],
-                    border = BorderStroke(
-                        if (editing == role) 3.dp else 1.dp,
-                        if (editing == role) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                    )
+                val selected = editing == role
+                Box(
+                    Modifier.size(40.dp).graphicsLayer().border(
+                        if (selected) 3.dp else 1.dp,
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        CircleShape,
+                    ).drawBehind { drawCircle(state.previewScheme.roleColor(role)) }
                 ) {
-                    if (editing == role) Icon(Icons.Outlined.Check, null, Modifier.padding(9.dp), tint = foreground(colors[index]))
+                    if (selected) {
+                        Icon(
+                            painter = rememberVectorPainter(Icons.Outlined.Check),
+                            tint = ColorProducer { foreground(state.previewScheme.roleColor(role)) },
+                            contentDescription = null,
+                            modifier = Modifier.padding(9.dp)
+                        )
+                    }
                 }
                 Text(stringResource(role.labelRes), style = MaterialTheme.typography.labelMedium)
                 Text(stateLabel, style = MaterialTheme.typography.labelSmall)
@@ -183,13 +193,22 @@ private fun ThemePaletteEditor(
     key(editing, automatic, theme.harmony) {
         ThemeColorEditor(
             role = editing,
-            initial = theme.roleValue(editing) ?: colors[editing.ordinal].toArgb(),
+            initial = theme.roleValue(editing) ?: effective,
             automatic = automatic,
-            effective = colors[editing.ordinal].toArgb(),
-            onEditStart = onEditStart,
-            onEditFinished = onEditFinished,
+            effective = effective,
+            onEditStart = state::beginEdit,
+            onEditFinished = state::endEdit,
             onValidityChange = onValidityChange,
             onChange = { onChange(editing, it) },
         )
     }
+}
+
+private fun ColorScheme.roleColor(role: ThemeColorRole): Color = when (role) {
+    ThemeColorRole.BACKGROUND -> background
+    ThemeColorRole.SURFACE -> surface
+    ThemeColorRole.TEXT -> onBackground
+    ThemeColorRole.PRIMARY -> primary
+    ThemeColorRole.SECONDARY -> secondary
+    ThemeColorRole.TERTIARY -> tertiary
 }

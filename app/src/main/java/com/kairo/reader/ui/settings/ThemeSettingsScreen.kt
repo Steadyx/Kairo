@@ -22,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,10 +52,11 @@ fun ThemeSettingsScreen(
     val focus = LocalFocusManager.current
     val applied = ThemeStudioDraft(preferences.themeDesign(), preferences.savedThemes)
     val state = rememberSaveable(saver = ThemeStudioState.Saver) { ThemeStudioState(applied) }
-    val design = state.draft.design
     val preview = LocalThemePreview.current
-    SideEffect { preview.value = design }
-    DisposableEffect(preview) { onDispose { preview.value = null } }
+    DisposableEffect(preview, state) {
+        preview.value = { state.settledDraft.design }
+        onDispose { preview.value = null }
+    }
 
     var validColor by rememberSaveable(state.revision) { mutableStateOf(true) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
@@ -78,7 +78,7 @@ fun ThemeSettingsScreen(
         mutableStateOf(
             when {
                 searchTarget?.id == "theme.fonts" -> ThemeStudioSection.FONTS
-                searchTarget?.id == "theme.custom" || design.theme == ReaderTheme.CUSTOM -> ThemeStudioSection.COLOURS
+                searchTarget?.id == "theme.custom" || state.draft.design.theme == ReaderTheme.CUSTOM -> ThemeStudioSection.COLOURS
                 else -> ThemeStudioSection.PALETTES
             }
         )
@@ -113,7 +113,7 @@ fun ThemeSettingsScreen(
                     state = state,
                     onSectionChange = selectSection,
                     preview = {
-                        ThemeLivePreview(preferences, design, kind, { kind = it }, expanded) {
+                        ThemeLivePreview(preferences, state, kind, { kind = it }, expanded) {
                             state.endEdit()
                             expanded = !expanded
                         }
@@ -171,7 +171,7 @@ fun ThemeSettingsScreen(
 
 @Composable
 private fun ThemeFonts(state: ThemeStudioState, onPreview: (ThemePreviewKind) -> Unit) {
-    val design = state.draft.design
+    val design = state.settledDraft.design
     ThemeFontSelector(stringResource(R.string.theme_font_reader), design.readerFont) {
         state.design(design.copy(readerFont = it))
         onPreview(ThemePreviewKind.READER)
@@ -195,7 +195,7 @@ private fun ThemeApplyBar(
     onOpenColours: () -> Unit,
     onApply: () -> Unit,
 ) {
-    val theme = state.draft.design.theme
+    val theme = state.settledDraft.design.theme
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 4.dp),

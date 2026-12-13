@@ -11,6 +11,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -20,8 +21,8 @@ import com.kairo.reader.core.model.ReaderTheme
 import com.kairo.reader.core.model.RsvpFontFamily
 import com.kairo.reader.core.model.ThemeDesign
 
-internal val LocalThemePreview = staticCompositionLocalOf<MutableState<ThemeDesign?>> { error("Missing KairoTheme") }
-internal val LocalCustomTheme = staticCompositionLocalOf { CustomTheme() }
+internal val LocalThemePreview = staticCompositionLocalOf<MutableState<(() -> ThemeDesign)?>> { error("Missing KairoTheme") }
+internal val LocalCustomTheme = compositionLocalOf { CustomTheme() }
 internal val LocalReaderFont = staticCompositionLocalOf { RsvpFontFamily.MERRIWEATHER }
 internal val LocalInterfaceFont = staticCompositionLocalOf { RsvpFontFamily.SYSTEM_SANS }
 
@@ -33,8 +34,8 @@ fun KairoTheme(
     interfaceFont: RsvpFontFamily = LocalInterfaceFont.current,
     content: @Composable () -> Unit,
 ) {
-    val preview = remember { mutableStateOf<ThemeDesign?>(null) }
-    val draft = preview.value
+    val preview = remember { mutableStateOf<(() -> ThemeDesign)?>(null) }
+    val draft = preview.value?.invoke()
     val theme = draft?.theme ?: readerTheme
     val custom = draft?.custom ?: customTheme
     val uiFont = draft?.interfaceFont ?: interfaceFont
