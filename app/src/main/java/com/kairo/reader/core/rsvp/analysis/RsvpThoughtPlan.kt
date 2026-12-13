@@ -30,8 +30,10 @@ internal object RsvpThoughtPlan {
         val words = ArrayList<ExpandedToken>()
         val english = languagePolicy == RsvpLanguagePolicy.ENGLISH
         var previousModals = emptySet<String>()
+        val startIndex = expanded.firstOrNull()?.originalIndex ?: 0
+        val alternatives = if (english) RsvpEnglishSyntax.contrastTargets(source, startIndex) else emptySet()
         val resolutions = if (english && config.useProsodyPacing && config.difficultWordSupport > 0.0) {
-            RsvpEnglishSyntax.relativeClauseResolutions(source, expanded.firstOrNull()?.originalIndex ?: 0)
+            RsvpEnglishSyntax.relativeClauseResolutions(source, startIndex)
         } else {
             emptySet()
         }
@@ -51,7 +53,8 @@ internal object RsvpThoughtPlan {
                     startTokenIndex = start,
                     endTokenIndexExclusive = endExclusive,
                     isLastWord = index == words.lastIndex,
-                    protectedEmphasis = word.expandedIndex in protected,
+                    protectedEmphasis = word.expandedIndex in protected ||
+                        (word.originalIndex in alternatives && lastChunks[word.originalIndex] == word),
                     integrationHoldMs = if (index == words.lastIndex) hold * (1.0 - processingShare) else 0.0,
                     processingHoldMs = if (lastChunks[word.originalIndex] == word && receivesProcessing) {
                         hold * processingShare / processingWordCount
@@ -118,7 +121,7 @@ internal object RsvpThoughtPlan {
                     word in NEGATIONS ||
                         word.endsWith("n't") ||
                         word in CONTRAST_MARKERS ||
-                        previous in CONTRAST_MARKERS ||
+                        (previous in CONTRAST_MARKERS && !isFunctionWord(word)) ||
                         (word in MODALS && previousModals.any { it != word })
                     )
             if (contrast || token.text.any(Char::isDigit)) add(entry.expandedIndex)

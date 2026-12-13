@@ -42,6 +42,34 @@ internal object RsvpEnglishSyntax {
         return first < index && isLexicalPast(normalizeWord(tokens[first].text))
     }
 
+    /** Match both sides of "not the train but the bus" or "red doors, not blue doors". */
+    fun contrastTargets(tokens: List<Token>, start: Int): Set<Int> = buildSet {
+        for (index in start until tokens.size) {
+            if (tokens.wordAt(index) != "not") continue
+            val target = tokens.contentAfter(index) ?: continue
+            val other = tokens.otherAlternative(index, target) ?: continue
+            val word = tokens.wordAt(other)
+            if (word != null && !isFunctionWord(word) && word != tokens.wordAt(target)) {
+                add(target)
+                add(other)
+            }
+        }
+    }
+
+    private fun List<Token>.otherAlternative(index: Int, target: Int): Int? {
+        val after = target + if (getOrNull(target + 1)?.text == ",") 2 else 1
+        if (wordAt(after) == "but") return contentAfter(after)
+        if (getOrNull(index - 1)?.text != ",") return null
+        val last = index - 2
+        return if (wordAt(last) != null && wordAt(last) == wordAt(target + 1)) last - 1 else last
+    }
+
+    private fun List<Token>.contentAfter(index: Int): Int? {
+        val target = index + if (wordAt(index + 1) in DETERMINERS) 2 else 1
+        val word = wordAt(target) ?: return null
+        return target.takeUnless { isFunctionWord(word) || isSemanticAnchor(word) }
+    }
+
     fun relativeClauseResolutions(tokens: List<Token>, start: Int = 0): Set<Int> = buildSet {
         for (index in start until tokens.size) {
             relativeClauseResolutionAt(tokens, index)?.let(::add)

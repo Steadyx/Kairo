@@ -2,8 +2,11 @@ package com.kairo.reader.core.rsvp
 
 import com.kairo.reader.core.model.BlinkMode
 import com.kairo.reader.core.model.Chapter
+import com.kairo.reader.core.rsvp.analysis.RsvpThoughtPlan
+import com.kairo.reader.core.rsvp.engine.ExpandedToken
 import com.kairo.reader.core.tokenization.Tokenizer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RsvpSpokenPhrasingTest : ComprehensionRsvpTestBase() {
@@ -44,6 +47,23 @@ class RsvpSpokenPhrasingTest : ComprehensionRsvpTestBase() {
             "My brother and I went out to look for the dog.",
         )) {
             assertEquals(text, 1, englishFrames(tokenize(text), 0, config).count { it.endsPhrase })
+        }
+    }
+
+    @Test
+    fun contrastProtectsTheAlternativesInsteadOfTheArticle() {
+        for ((sentence, expected) in listOf(
+            "It was not the money but the freedom that mattered." to setOf("not", "money", "but", "freedom"),
+            "I wanted the red one, not the blue one." to setOf("red", "not", "blue"),
+            "She chose tea, not coffee." to setOf("tea", "not", "coffee"),
+            "We went home. Not today." to setOf("not"),
+        )) {
+            val tokens = tokenize(sentence)
+            val expanded = tokens.mapIndexed { i, token -> ExpandedToken(token, i, i, 0, token.text.length) }
+            val plan = RsvpThoughtPlan.analyze(expanded, tokens, config, RsvpLanguagePolicy.ENGLISH)
+            assertEquals(sentence, expected, plan.filterValues { it.protectedEmphasis }.keys.map { tokens[it].text.lowercase() }.toSet())
+            val neutral = RsvpThoughtPlan.analyze(expanded, tokens, config, RsvpLanguagePolicy.UNKNOWN)
+            assertTrue(neutral.values.none { it.protectedEmphasis })
         }
     }
 
