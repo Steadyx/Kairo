@@ -19,13 +19,10 @@ internal object RsvpPhraseBoundaries {
     fun startsBreathGroup(tokens: List<Token>, index: Int, start: Int): Boolean {
         if (index - start < MIN_INTRO_WORDS) return false
         val word = normalizeWord(tokens[index].text)
-        if (word !in LOCATION_LEADS && word !in SUBJECTS) return false
         val previous = tokens[index - 1]
         if (previous.type != TokenType.WORD || isFunctionWord(normalizeWord(previous.text))) return false
-        if (word in SUBJECTS && normalizeWord(tokens[start].text) in INTRODUCTIONS) {
-            return RsvpEnglishSyntax.isLexicalPast(normalizeWord(previous.text)) &&
-                RsvpEnglishSyntax.predicateAfterSubject(tokens, index) != null
-        }
+        if (word in SUBJECTS) return RsvpEnglishSyntax.completesIntroduction(tokens, start, index)
+        if (word == "and") return RsvpEnglishSyntax.continuesAction(tokens, start, index)
         if (word !in LOCATION_LEADS || index - start < MIN_LEAD_WORDS) return false
         if (tokens.getOrNull(index + 1)?.text?.lowercase() !in DETERMINERS) return false
         return (index - MIN_LEAD_WORDS until index + MIN_TRAILING_WORDS).all { cursor ->
@@ -53,9 +50,17 @@ internal object RsvpPhraseBoundaries {
                     RsvpEnglishSyntax.predicateAfterSubject(tokens, index + 1) != null ||
                     next in VERBAL_PARTICIPLES ||
                     (next.endsWith("ing") && next.length > MIN_PARTICIPLE_LENGTH && afterNext in OBJECT_LEADS)
-            in COORDINATORS ->
-                (next in SUBJECTS || RsvpEnglishSyntax.predicateAfterSubject(tokens, index + 1) != null) &&
-                    tokens.getOrNull(index - 2)?.type == TokenType.WORD
+            in COORDINATORS -> {
+                val lead = index - 2
+                // "My sister and I" has a shared predicate. "We left and I returned" has two.
+                val sharedSubject = word == "and" &&
+                    next == "i" &&
+                    tokens.getOrNull(lead)?.text?.lowercase() in DETERMINERS &&
+                    tokens.getOrNull(lead - 1)?.type != TokenType.WORD
+                !sharedSubject &&
+                    tokens.getOrNull(lead)?.type == TokenType.WORD &&
+                    (next in SUBJECTS || RsvpEnglishSyntax.predicateAfterSubject(tokens, index + 1) != null)
+            }
             else -> false
         }
     }
@@ -63,7 +68,6 @@ internal object RsvpPhraseBoundaries {
     private const val MIN_INTRO_WORDS = 4
     private const val MIN_LEAD_WORDS = 6
     private const val MIN_TRAILING_WORDS = 4
-    private val INTRODUCTIONS = setOf("when", "while", "after", "before", "once", "if", "although", "because", "until")
     private val LOCATION_LEADS = setOf(
         "across", "along", "around", "behind", "beneath", "beyond", "inside", "into", "near", "outside",
         "over", "through", "towards", "toward", "under", "within", "from", "with", "in", "on", "at",
