@@ -129,23 +129,18 @@ private class RsvpUnitTimingContext(input: RsvpUnitTimingInput) {
             0.0
         }
     val firstWord = words.firstOrNull()
-    val boundaryForBoost =
-        if (boundaryBefore == BoundaryBefore.NONE &&
-            prevToken?.type == TokenType.PUNCTUATION &&
-            boundaryBeforeForPunctuation(
-                token = prevToken,
-                prevWord = prevWord,
-                nextToken = firstWord ?: nextToken,
-            ) != BoundaryBefore.NONE
-        ) {
-            boundaryBeforeForPunctuation(
-                token = prevToken,
-                prevWord = prevWord,
-                nextToken = firstWord ?: nextToken,
-            )
-        } else {
-            boundaryBefore
-        }
+
+    // In “Ready?” she asked, the question keeps its full pause and the attribution continues the sentence.
+    val boundaryForBoost = when {
+        boundaryBefore == BoundaryBefore.SENTENCE &&
+            config.useDialogueDetection &&
+            explicitSpeakerTag &&
+            prevToken?.text?.singleOrNull()?.let(::isQuoteChar) == true &&
+            firstWord?.text?.firstOrNull()?.isLowerCase() == true -> BoundaryBefore.NONE
+        boundaryBefore == BoundaryBefore.NONE && prevToken?.type == TokenType.PUNCTUATION ->
+            boundaryBeforeForPunctuation(prevToken, prevWord, firstWord ?: nextToken)
+        else -> boundaryBefore
+    }
     val startBoost =
         startBoostMultiplier(msPerWord = msPerWord, boundaryBefore = boundaryForBoost)
     val clauseConfigStrength = (

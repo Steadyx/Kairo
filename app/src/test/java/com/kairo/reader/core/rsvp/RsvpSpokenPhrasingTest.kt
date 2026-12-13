@@ -97,6 +97,21 @@ class RsvpSpokenPhrasingTest : ComprehensionRsvpTestBase() {
     }
 
     @Test
+    fun anAttributionAfterAQuestionKeepsTheQuestionPauseWithoutAFreshSentenceRestart() {
+        for (width in 1..3) {
+            val settings = config.copy(enablePhraseChunking = width > 1, maxWordsPerUnit = width)
+            fun attribution(subject: String) = englishFrames(tokenize("“Are you ready?” $subject asked."), 0, settings)
+            val tag = attribution("she")
+            val sentence = attribution("She")
+            val spoken = tag.first { frame -> frame.tokens.any { it.text == "?" } }
+            assertTrue(requireNotNull(spoken.punctuationHoldMs) > 0L)
+            assertEquals(spoken.punctuationHoldMs, sentence.first { frame -> frame.tokens.any { it.text == "?" } }.punctuationHoldMs)
+            val index = tag.indexOf(spoken) + 1
+            assertTrue(tag[index].durationMs + 20L < sentence[index].durationMs)
+        }
+    }
+
+    @Test
     fun shiftingTimePreservesThePairBudgetAndNeverBorrowsFromProtectedWords() {
         val lead = RsvpFrame(listOf(w("the")), durationMs = 200L, protectedWordMs = 45L)
         val frames = mutableListOf(lead)
