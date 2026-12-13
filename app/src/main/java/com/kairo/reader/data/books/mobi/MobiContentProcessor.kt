@@ -5,6 +5,15 @@ import com.kairo.reader.core.model.MAX_READER_CHAPTER_LOCAL_IMAGE_CANDIDATES
 
 internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
     private companion object {
+        val SCRIPT = Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE)
+        val STYLE = Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE)
+        val OPEN_BLOCK = Regex("<(p|div|br|h[1-6]|li|tr)[^>]*>", RegexOption.IGNORE_CASE)
+        val CLOSE_BLOCK = Regex("</(p|div|h[1-6]|li|tr)>", RegexOption.IGNORE_CASE)
+        val ANY_TAG = Regex("<[^>]+>")
+        val HORIZONTAL_WHITESPACE = Regex("[ \\t]{2,}|\\t")
+        val MULTIPLE_NEWLINES = Regex("\\n\\s*\\n+")
+        val IMAGE_SOURCE = Regex("""<img[^>]+?src\s*=\s*['"]([^'"]+)['"][^>]*>""", RegexOption.IGNORE_CASE)
+        val ANCHOR = Regex("""<a\b[^>]*>""", RegexOption.IGNORE_CASE)
         const val INITIAL_COVER_CANDIDATE_CAPACITY = 8
         const val MAX_FALLBACK_CHAPTER_WORDS = 2000
         const val BYTE_MASK = 0xFF
@@ -91,12 +100,11 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
 
         val chapters =
             slices.mapIndexed { index, slice ->
-                val plain = extractPlainText(slice.htmlContent)
                 Chapter(
                     index = index,
                     title = sanitizeChapterTitle(slice.title ?: fallbackTitle),
                     htmlContent = slice.htmlContent,
-                    plainText = plain,
+                    plainText = slice.plainText,
                     imagePaths = extractImagePathsFromHtml(slice.htmlContent),
                 )
             }
@@ -107,26 +115,20 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
     fun extractPlainText(html: String): String {
         val normalized = normalizePageBreakElements(html)
         return normalized
-            .replace(Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<(p|div|br|h[1-6]|li|tr)[^>]*>", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("</(p|div|h[1-6]|li|tr)>", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("<[^>]+>"), "")
+            .replace(SCRIPT, "")
+            .replace(STYLE, "")
+            .replace(OPEN_BLOCK, "\n")
+            .replace(CLOSE_BLOCK, "\n")
+            .replace(ANY_TAG, "")
             .let(MobiHtmlUtils::decodeHtmlEntities)
-            .replace(Regex("[ \\t]+"), " ")
-            .replace(Regex("\\n\\s*\\n+"), "\n\n")
+            .replace(HORIZONTAL_WHITESPACE, " ")
+            .replace(MULTIPLE_NEWLINES, "\n\n")
             .let(::trimPlainTextPreservingPageBreak)
     }
 
     fun extractImagePathsFromHtml(html: String): List<String> {
-        if (!html.contains("<img", ignoreCase = true)) return emptyList()
-        val regex =
-            Regex(
-                """<img[^>]+?src\s*=\s*['"]([^'"]+)['"][^>]*>""",
-                RegexOption.IGNORE_CASE,
-            )
         val unique = LinkedHashSet<String>(INITIAL_COVER_CANDIDATE_CAPACITY)
-        regex.findAll(html).forEach { match ->
+        IMAGE_SOURCE.findAll(html).forEach { match ->
             if (unique.size >= MAX_READER_CHAPTER_LOCAL_IMAGE_CANDIDATES) return@forEach
             val src = match.groupValues[1].trim()
             if (src.isBlank()) return@forEach
@@ -139,8 +141,8 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
 
     fun requireDisplayableImages(html: String) {
         val cleaned = html
-            .replace(Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), "")
+            .replace(SCRIPT, "")
+            .replace(STYLE, "")
         val tags = listOf(
             Regex("<img\\b[^>]+?src\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"][^>]*>", RegexOption.IGNORE_CASE),
             Regex("<image\\b[^>]*?\\b(?:xlink:href|href)\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"][^>]*>", RegexOption.IGNORE_CASE),
@@ -339,7 +341,7 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
             }
         }
         return builder.toString()
-            .replace(Regex("<[^>]+>"), "")
+            .replace(ANY_TAG, "")
             .replace(Regex("\\s+"), " ")
             .trim()
     }
@@ -376,8 +378,9 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
             val slices = mutableListOf<MobiChapterSlice>()
             val prefixEnd = matches.first().range.first
             val prefix = html.substring(0, prefixEnd).replace(Regex("(?is)<head\\b[^>]*>.*?</head>"), "")
-            if (extractPlainText(prefix).hasReaderContent() || prefix.contains("<img", ignoreCase = true)) {
-                slices.add(MobiChapterSlice(start = 0, end = prefixEnd, title = fallbackTitle, htmlContent = prefix))
+            val prefixText = extractPlainText(prefix)
+            if (prefixText.hasReaderContent() || prefix.contains("<img", ignoreCase = true)) {
+                slices.add(MobiChapterSlice(0, prefixEnd, fallbackTitle, prefix, prefixText))
             }
             val indices = matches.map { it.range.first } + html.length
             indices.zipWithNext().forEachIndexed { index, (start, end) ->
@@ -401,6 +404,7 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
                         end = end,
                         title = title,
                         htmlContent = cleaned,
+                        plainText = plain,
                     ),
                 )
             }
@@ -418,6 +422,7 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
                 end = html.length,
                 title = fallbackTitle,
                 htmlContent = cleaned,
+                plainText = plain,
             ),
         )
     }
@@ -448,12 +453,14 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
             val tocHtml = html.substring(0, tocEnd).trim()
             val tocPlain = extractPlainText(tocHtml)
             if (tocPlain.hasReaderContent()) {
+                val cleaned = stripNoiseTitleBlocks(tocHtml)
                 slices.add(
                     MobiChapterSlice(
                         start = 0,
                         end = tocEnd,
                         title = if (tocRegion.contains("contents", true)) "Table of Contents" else fallbackTitle,
-                        htmlContent = stripNoiseTitleBlocks(tocHtml),
+                        htmlContent = cleaned,
+                        plainText = if (cleaned == tocHtml) tocPlain else extractPlainText(cleaned),
                     ),
                 )
             }
@@ -469,13 +476,15 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
                     html = stripNoiseTitleBlocks(segment),
                     title = entry.title,
                 )
-            if (!extractPlainText(cleaned).hasReaderContent()) return@forEachIndexed
+            val plain = extractPlainText(cleaned)
+            if (!plain.hasReaderContent()) return@forEachIndexed
             slices.add(
                 MobiChapterSlice(
                     start = start,
                     end = end,
                     title = entry.title,
                     htmlContent = cleaned,
+                    plainText = plain,
                 ),
             )
         }
@@ -509,7 +518,7 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
         chapters: List<Chapter>,
         slices: List<MobiChapterSlice>,
     ): List<Chapter> {
-        if (chapters.isEmpty()) return chapters
+        if (chapters.none { ANCHOR.containsMatchIn(it.htmlContent) }) return chapters
         val titleIndex = mutableMapOf<String, Int>()
         val idIndex = mutableMapOf<String, Int>()
         chapters.forEach { chapter ->
@@ -523,7 +532,7 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
 
         return chapters.map { chapter ->
             val rewritten =
-                Regex("""<a\b[^>]*>""", RegexOption.IGNORE_CASE).replace(chapter.htmlContent) { match ->
+                ANCHOR.replace(chapter.htmlContent) { match ->
                     val tag = match.value
                     if (tag.contains("kairo://", true)) return@replace tag
                     val href = MobiHtmlUtils.extractAttribute(tag, "href")
@@ -726,14 +735,14 @@ private fun stripNoiseTitleBlocksContent(html: String): String {
     val blockRegex = Regex("(?is)<(h[1-6]|p|div)[^>]*>([\\s\\S]*?)</\\1>")
     var result = html
     repeat(2) {
-        val match = blockRegex.find(result) ?: return@repeat
+        val match = blockRegex.find(result) ?: return result
         val leading = result.take(match.range.first)
-        if (visibleText(leading).isNotBlank()) return@repeat
+        if (visibleText(leading).isNotBlank()) return result
         val text = visibleText(match.groupValues[2])
         if (text.length <= MAX_FILE_LABEL_LENGTH && isLikelyFileLabel(text)) {
             result = result.removeRange(match.range.first, match.range.last + 1)
         } else {
-            return@repeat
+            return result
         }
     }
     return result
@@ -790,7 +799,10 @@ private fun normalizeTitleForComparison(text: String): String =
         .replace(Regex("\\s+"), " ")
         .trim()
 
+private val pageBreakHint = Regex("page-?break", RegexOption.IGNORE_CASE)
+
 private fun normalizePageBreakElements(html: String): String {
+    if (!pageBreakHint.containsMatchIn(html)) return html
     val withMbpMarkers =
         html
             .replace(

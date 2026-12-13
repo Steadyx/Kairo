@@ -4,11 +4,10 @@ package com.kairo.reader.ui.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,29 +20,33 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +54,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kairo.reader.R
@@ -69,6 +76,7 @@ internal fun SettingsSegmentedNavRow(
     index: Int,
     count: Int,
     title: String,
+    value: String?,
     subtitle: String?,
     icon: ImageVector,
     onClick: () -> Unit,
@@ -82,39 +90,19 @@ internal fun SettingsSegmentedNavRow(
             count = count,
             defaultShapes =
             ListItemDefaults.shapes(
-                shape = MaterialTheme.shapes.large,
-                pressedShape = MaterialTheme.shapes.medium,
+                shape = MaterialTheme.shapes.medium,
+                pressedShape = MaterialTheme.shapes.small,
             ),
         ),
         colors =
         ListItemDefaults.segmentedColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             leadingContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
             trailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
         modifier = modifier.fillMaxWidth().heightIn(min = 76.dp),
-        leadingContent = {
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            ) {
-                Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-        },
-        trailingContent = {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        },
+        leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
         supportingContent =
         subtitle?.takeIf(String::isNotBlank)?.let { supportingText ->
             {
@@ -125,7 +113,21 @@ internal fun SettingsSegmentedNavRow(
             }
         },
     ) {
-        Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (value != null) {
+                Text(
+                    value,
+                    modifier = Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
     }
 }
 
@@ -139,135 +141,35 @@ fun SettingsNavRow(
     presentation: SettingsNavRowPresentation = SettingsNavRowPresentation.COMPACT,
     onClick: () -> Unit,
 ) {
-    when (presentation) {
-        SettingsNavRowPresentation.COMPACT ->
-            CompactSettingsNavRow(
-                modifier = modifier.settingsSearchTarget(title),
-                title = title,
-                subtitle = subtitle,
-                icon = icon,
-                showChevron = showChevron,
-                onClick = onClick,
-            )
-
-        SettingsNavRowPresentation.PROMINENT ->
-            ProminentSettingsNavRow(
-                modifier = modifier.settingsSearchTarget(title),
-                title = title,
-                subtitle = subtitle,
-                icon = icon,
-                showChevron = showChevron,
-                onClick = onClick,
-            )
-    }
-}
-
-@Composable
-private fun CompactSettingsNavRow(
-    modifier: Modifier,
-    title: String,
-    subtitle: String?,
-    icon: ImageVector,
-    showChevron: Boolean,
-    onClick: () -> Unit,
-) {
+    val prominent = presentation == SettingsNavRowPresentation.PROMINENT
     Surface(
-        modifier =
-        modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        onClick = onClick,
+        modifier = modifier.settingsSearchTarget(title).fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = if (prominent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.heightIn(min = if (prominent) 72.dp else 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
+                tint = if (prominent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (showChevron) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProminentSettingsNavRow(
-    modifier: Modifier,
-    title: String,
-    subtitle: String?,
-    icon: ImageVector,
-    showChevron: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        modifier =
-        modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier =
-            Modifier
-                .heightIn(min = 72.dp)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (prominent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
             if (showChevron) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
             }
         }
     }
@@ -279,38 +181,47 @@ fun SettingsScaffold(
     title: String,
     onBack: (() -> Unit)?,
     maxContentWidth: Dp = 720.dp,
-    compactHeader: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val compactHeight = compactHeader || maxHeight < 480.dp
-        val navigationIcon: @Composable () -> Unit = {
-            if (onBack != null) {
-                androidx.compose.material3.FilledTonalIconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                    )
-                }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                        }
+                    }
+                },
+            )
+        },
+        contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            content(Modifier.widthIn(max = maxContentWidth).fillMaxSize())
+        }
+    }
+}
+
+@Composable
+internal fun SettingsPanelHeader(title: String, onClose: () -> Unit, onBack: (() -> Unit)? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = if (onBack == null) 20.dp else 4.dp, end = 4.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
             }
         }
-        Scaffold(
-            topBar = {
-                if (compactHeight) {
-                    TopAppBar(title = { Text(title) }, navigationIcon = navigationIcon)
-                } else {
-                    MediumFlexibleTopAppBar(title = { Text(title) }, navigationIcon = navigationIcon)
-                }
-            },
-            contentWindowInsets = WindowInsets.safeDrawing,
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                content(Modifier.widthIn(max = maxContentWidth).fillMaxSize())
-            }
+        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+        IconButton(onClick = onClose) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.content_desc_close))
         }
     }
 }
@@ -327,6 +238,7 @@ fun SettingsSwitchRow(
         modifier =
         Modifier.settingsSearchTarget(title)
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
             .toggleable(
                 value = checked,
                 enabled = enabled,
@@ -338,11 +250,11 @@ fun SettingsSwitchRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(
                 subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -362,27 +274,38 @@ fun SettingsSliderRow(
     steps: Int = 0,
 ) {
     Column(modifier = Modifier.settingsSearchTarget(title).padding(vertical = 8.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                valueLabel,
+                modifier = Modifier.padding(start = 8.dp),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         if (subtitle != null) {
             Text(
                 subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
-        Text(
-            valueLabel,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 8.dp),
-        )
+        val sliderState = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
+        sliderState.value = value
         Slider(
-            value = value,
+            state = sliderState,
             onValueChange = onValueChange,
-            valueRange = valueRange,
-            steps = steps,
-            onValueChangeFinished = { onValueChangeFinished?.invoke() },
-            modifier = Modifier.fillMaxWidth(),
+            onValueChangeFinished = onValueChangeFinished,
+            modifier = Modifier.fillMaxWidth().semantics {
+                contentDescription = title
+                stateDescription = valueLabel
+            },
         )
     }
 }
@@ -426,7 +349,7 @@ fun ThemeSelector(
                     modifier =
                     Modifier
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onThemeChange(theme) },
+                        .selectable(selected = isSelected, role = Role.RadioButton) { onThemeChange(theme) },
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(
                         alpha = if (isSelected) 0.65f else 0.45f
@@ -444,7 +367,7 @@ fun ThemeSelector(
                     ),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -467,7 +390,7 @@ fun ThemeSelector(
                                     .background(previewAccent),
                             )
                         }
-                        // Label
+                        if (isSelected) Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(
                             text = themeLabel,
                             style = MaterialTheme.typography.bodyMedium,

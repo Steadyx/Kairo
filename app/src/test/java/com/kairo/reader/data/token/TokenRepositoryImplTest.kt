@@ -141,7 +141,7 @@ class TokenRepositoryImplTest {
         var chapterReads = 0
         var wordCountUpdates = 0
 
-        override suspend fun importBook(uri: Uri): BookImportResult = error("Not used")
+        override suspend fun importBook(uri: Uri, displayName: String?): BookImportResult = error("Not used")
 
         override suspend fun importUrl(rawUrl: String): BookImportResult = error("Not used")
 

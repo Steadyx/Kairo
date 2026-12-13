@@ -18,6 +18,13 @@ class RsvpSourceWordRampTest {
     private val word = Token("word", TokenType.WORD)
 
     @Test
+    fun onePhraseSpanningBothRampsGetsOneCombinedAdjustment() {
+        val frames = mutableListOf(RsvpFrame(listOf(word, word), 320L, originalTokenIndex = 0))
+        RsvpSessionTimingPolicy.applyInitialSessionRamps(frames, config.copy(rampDownFrames = 4))
+        assertEquals(368L, frames.single().durationMs)
+    }
+
+    @Test
     fun groupingConservesTheOpeningRampAllowance() {
         val singles = MutableList(12) { RsvpFrame(listOf(word), 100L, originalTokenIndex = it) }
         val pairs = MutableList(6) { RsvpFrame(listOf(word, word), 200L, originalTokenIndex = it * 2) }

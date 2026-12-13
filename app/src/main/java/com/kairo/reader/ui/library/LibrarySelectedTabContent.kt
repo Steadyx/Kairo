@@ -1,12 +1,19 @@
 package com.kairo.reader.ui.library
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import com.kairo.reader.core.model.ReadingMomentum
 
 @Composable
 internal fun LibrarySelectedTabContent(
     state: LibraryTabContentState,
     actions: LibraryTabContentActions,
+    momentum: @Composable () -> ReadingMomentum?,
     tutorialTargets: MutableMap<String, Rect>,
     onBookFilterChange: (LibraryBookFilter) -> Unit,
     onSavedFilterChange: (SavedFilter) -> Unit,
@@ -26,23 +33,27 @@ internal fun LibrarySelectedTabContent(
             )
         LibraryTab.Saved ->
             LibrarySavedContent(
+                books = state.books,
                 bookmarks = state.bookmarks,
                 annotations = state.annotations,
                 filter = state.savedFilter,
                 onFilterChange = onSavedFilterChange,
-                onOpenSaved = actions.onOpenBookmark,
-                onDeleteBookmark = actions.onDeleteBookmark,
-                onDeleteAnnotation = actions.onDeleteAnnotation,
-                onEditAnnotation = actions.onEditAnnotation,
-                onRequestNoteExport = actions.onRequestNoteExport,
-                onClearBookmarksForBook = actions.onRequestClearBookmarks,
+                actions = actions,
             )
-        LibraryTab.Momentum ->
-            LibraryMomentumContent(
-                momentum = state.momentum,
-                weeklyGoalMinutes = state.weeklyGoalMinutes,
-                onWeeklyGoalChange = actions.onWeeklyGoalChange,
-                onResetMomentum = actions.onResetMomentum,
-            )
+        LibraryTab.Momentum -> {
+            val summary = momentum()
+            if (summary == null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                LibraryMomentumContent(
+                    momentum = summary,
+                    weeklyGoalMinutes = state.weeklyGoalMinutes,
+                    onWeeklyGoalChange = actions.onWeeklyGoalChange,
+                    onResetMomentum = actions.onResetMomentum,
+                )
+            }
+        }
     }
 }

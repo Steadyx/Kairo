@@ -52,6 +52,19 @@ class RsvpSentenceReplayTest {
     }
 
     @Test
+    fun compactExpressionsAndNumberedSentencesHaveDistinctBoundaries() {
+        for ((text, firstWord) in listOf(
+            "Earlier. We arrived at 9:30 p.m. together." to "We",
+            "Earlier. The U.S. team won." to "The",
+            "Earlier. See e.g. the map." to "See",
+            "We counted 7. 23 people stayed." to "23",
+        )) {
+            val tokens = tokenize(text)
+            assertEquals(text, tokens.indexOfFirst { it.text == firstWord }, findReplaySentenceStartTokenIndex(tokens, tokens.lastIndex))
+        }
+    }
+
+    @Test
     fun decimalsDoNotEndTheSentenceAndParagraphsDo() {
         val tokens = tokenize("Earlier paragraph\n\nThe price was 3.14 pounds today.")
         assertEquals(tokens.indexOfFirst { it.text == "The" }, findReplaySentenceStartTokenIndex(tokens, tokens.lastIndex - 1))

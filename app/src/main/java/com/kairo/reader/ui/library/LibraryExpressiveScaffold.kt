@@ -16,12 +16,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
@@ -53,7 +51,6 @@ internal fun LibraryExpressiveScaffold(
     onSettings: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val navigationItemBounds = remember { mutableMapOf<LibraryTab, Rect>() }
     NavigationSuiteScaffold(
         modifier = Modifier.fillMaxSize(),
@@ -99,16 +96,8 @@ internal fun LibraryExpressiveScaffold(
         navigationItemVerticalArrangement = Arrangement.Center,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        val scaffoldModifier =
-            if (compactLandscape) {
-                Modifier.fillMaxSize()
-            } else {
-                Modifier
-                    .fillMaxSize()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-            }
         Scaffold(
-            modifier = scaffoldModifier,
+            modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.surface,
             floatingActionButton = {
                 if (selectedTab == LibraryTab.Books && importEnabled && !compactLandscape) {
@@ -137,31 +126,18 @@ internal fun LibraryExpressiveScaffold(
                 }
             },
             topBar = {
-                if (compactLandscape) {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                stringResource(
-                                    when (selectedTab) {
-                                        LibraryTab.Books -> R.string.library_tab_books
-                                        LibraryTab.Saved -> R.string.saved_title
-                                        LibraryTab.Momentum -> R.string.library_tab_momentum
-                                    }
-                                )
-                            )
-                        },
-                        actions = { LibraryHeaderActions(onSearch, onSettings, tutorialTargets) },
-                        colors = libraryTopAppBarColors(),
-                    )
-                } else {
-                    LargeFlexibleTopAppBar(
-                        title = { Text(stringResource(R.string.library_title)) },
-                        subtitle = { Text(stringResource(R.string.library_subtitle)) },
-                        actions = { LibraryHeaderActions(onSearch, onSettings, tutorialTargets) },
-                        colors = libraryTopAppBarColors(),
-                        scrollBehavior = scrollBehavior,
-                    )
-                }
+                TopAppBar(
+                    title = {
+                        val title = when {
+                            !compactLandscape -> R.string.library_title
+                            selectedTab == LibraryTab.Books -> R.string.library_tab_books
+                            selectedTab == LibraryTab.Saved -> R.string.saved_title
+                            else -> R.string.library_tab_momentum
+                        }
+                        Text(stringResource(title), style = MaterialTheme.typography.titleLarge)
+                    },
+                    actions = { LibraryHeaderActions(onSearch, onSettings, tutorialTargets) },
+                )
             },
         ) { innerPadding ->
             Box(
@@ -230,7 +206,7 @@ private fun LibraryHeaderActions(
     onSettings: () -> Unit,
     tutorialTargets: MutableMap<String, Rect>,
 ) {
-    FilledTonalIconButton(onClick = onSearch) {
+    IconButton(onClick = onSearch) {
         Icon(
             Icons.Default.Search,
             contentDescription = stringResource(R.string.content_desc_search),
@@ -252,13 +228,6 @@ private fun LibraryHeaderActions(
         )
     }
 }
-
-@Composable
-private fun libraryTopAppBarColors() =
-    TopAppBarDefaults.topAppBarColors(
-        containerColor = MaterialTheme.colorScheme.surface,
-        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-    )
 
 private fun Map<LibraryTab, Rect>.unionBounds(): Rect {
     val bounds = values

@@ -21,7 +21,7 @@ class BookTextDecoderTest {
     @Test
     fun decodeRecognizesQuotedAndUnquotedJapaneseCharsets() {
         listOf("Shift_JIS", "'Shift_JIS'", "\"Shift_JIS\"").forEach { declaration ->
-            val source = "<meta charset=$declaration><p>日本語の文章です。</p>"
+            val source = "<MeTa charset=$declaration><p>日本語の文章です。</p>"
             assertEquals(source, BookTextDecoder.decode(source.toByteArray(Charset.forName("Shift_JIS"))))
         }
     }

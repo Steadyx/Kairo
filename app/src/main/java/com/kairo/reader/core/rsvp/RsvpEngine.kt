@@ -1,5 +1,7 @@
 package com.kairo.reader.core.rsvp
 
+import com.kairo.reader.core.linguistics.WordAnalyzer
+import com.kairo.reader.core.model.PunctuationRole
 import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.model.RsvpFrame
 import com.kairo.reader.core.model.RsvpResumeCursor
@@ -8,6 +10,7 @@ import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.rsvp.analysis.ReadingDemandAnalyzer
 import com.kairo.reader.core.rsvp.analysis.RsvpPhraseBoundaries
 import com.kairo.reader.core.rsvp.analysis.RsvpTokenAnalysis
+import com.kairo.reader.core.rsvp.analysis.RsvpWordLink
 import com.kairo.reader.core.rsvp.analysis.RsvpWordPartSupport
 import com.kairo.reader.core.rsvp.analysis.analyzeExpandedTokens
 import com.kairo.reader.core.rsvp.analysis.nextTokenAfter
@@ -29,6 +32,7 @@ import com.kairo.reader.core.rsvp.engine.SKIPPABLE_BOUNDARY_PUNCTUATION
 import com.kairo.reader.core.rsvp.engine.applyPlaybackEffects
 import com.kairo.reader.core.rsvp.engine.buildUnit
 import com.kairo.reader.core.rsvp.engine.normalizedForPlayback
+import com.kairo.reader.core.rsvp.engine.takeLeadTimeMs
 import com.kairo.reader.core.rsvp.segmentation.RsvpAtomStream
 import com.kairo.reader.core.rsvp.segmentation.RsvpDialogueRole
 import com.kairo.reader.core.rsvp.segmentation.RsvpDpSegmenter
@@ -125,7 +129,7 @@ private fun generateFramesWithNormalizedConfig(
 
     val analysisStartIndex = resolveAnalysisStartIndex(tokens, startIndex)
     val expanded = ReadingDemandAnalyzer.attach(
-        buildExpandedTokens(tokens, analysisStartIndex, config, options.languagePolicy),
+        buildExpandedTokens(tokens, analysisStartIndex, startIndex, config, options.languagePolicy),
         tokens,
         analysisStartIndex,
         options.languagePolicy,
@@ -162,42 +166,60 @@ private fun generateFramesWithNormalizedConfig(
 private fun buildExpandedTokens(
     tokens: List<Token>,
     analysisStartIndex: Int,
+    startIndex: Int,
     config: RsvpConfig,
     languagePolicy: RsvpLanguagePolicy,
-): List<ExpandedToken> =
-    RsvpPhraseBoundaries.annotate(tokens, languagePolicy)
-        .subList(analysisStartIndex, tokens.size)
-        .flatMapIndexed { index, token ->
+): List<ExpandedToken> = buildList {
+    val annotated = RsvpPhraseBoundaries.annotate(tokens, languagePolicy)
+    var index = analysisStartIndex
+    while (index < annotated.size) {
+        val token = annotated[index]
+        val end = compactWordEnd(annotated, index, startIndex, config.maxChunkLength)
+        if (end > index + 1) {
+            val parts = annotated.subList(index, end)
+            val text = parts.joinToString("") { it.text }
+            val word = token.copy(
+                text = text,
+                orpIndex = WordAnalyzer.analyze(text).orpIndex,
+                authorEmphasis = parts.any { it.authorEmphasis },
+            )
+            add(ExpandedToken(word, index, size, 0, parts.last().text.length, originalEndExclusive = end))
+        } else {
             var sourceCursor = 0
-            RsvpWordPartSupport.split(token, config, languagePolicy).map { splitToken ->
-                val sourceStart =
-                    if (splitToken.text == token.text) {
-                        0
-                    } else {
-                        token.text.indexOf(splitToken.text, startIndex = sourceCursor)
-                            .takeIf { it >= 0 }
-                            ?: token.text.indexOf(splitToken.text).coerceAtLeast(0)
-                    }
-                val sourceEnd =
-                    (sourceStart + splitToken.text.length).coerceIn(sourceStart, token.text.length)
-                val highlightEnd = splitToken.highlightEndExclusive
-                if (!splitToken.isSubwordChunk ||
-                    highlightEnd == null ||
-                    highlightEnd >= splitToken.text.trimEnd('-').length
-                ) {
+            for (part in RsvpWordPartSupport.split(token, config, languagePolicy)) {
+                val sourceStart = if (part.text == token.text) {
+                    0
+                } else {
+                    token.text.indexOf(part.text, startIndex = sourceCursor)
+                        .takeIf { it >= 0 } ?: token.text.indexOf(part.text).coerceAtLeast(0)
+                }
+                val sourceEnd = (sourceStart + part.text.length).coerceAtMost(token.text.length)
+                val highlightEnd = part.highlightEndExclusive
+                if (!part.isSubwordChunk || highlightEnd == null || highlightEnd >= part.text.trimEnd('-').length) {
                     sourceCursor = sourceEnd
                 }
-                ExpandedToken(
-                    token = splitToken,
-                    originalIndex = analysisStartIndex + index,
-                    expandedIndex = -1,
-                    sourceCharacterStart = sourceStart,
-                    sourceCharacterEndExclusive = sourceEnd,
-                )
+                add(ExpandedToken(part, index, size, sourceStart, sourceEnd))
             }
-        }.mapIndexed { expandedIndex, expandedToken ->
-            expandedToken.copy(expandedIndex = expandedIndex)
         }
+        index = end
+    }
+}
+
+// Keep the chapter's token numbering even when several pieces form a single reading beat.
+private fun compactWordEnd(tokens: List<Token>, index: Int, startIndex: Int, maxLength: Int): Int {
+    val first = tokens[index]
+    var end = index + 1
+    if (first.type != TokenType.WORD) return end
+    var length = first.text.length
+    while (tokens.getOrNull(end)?.punctuationRole == PunctuationRole.JOINER) {
+        val next = tokens.getOrNull(end + 1) ?: break
+        if (next.type != TokenType.WORD || (index < startIndex && end + 1 >= startIndex)) break
+        length += tokens[end].text.length + next.text.length
+        if (maxLength > 0 && length > maxLength) break
+        end += 2
+    }
+    return end
+}
 
 private fun resolveFirstPlaybackCursor(
     expanded: List<ExpandedToken>,
@@ -423,10 +445,17 @@ private fun RsvpGenerationContext.appendReadingFrame(cursor: Int): Int? {
             ),
         )
 
+    val leadMs = if (atomStream.atoms[wordCursor].linkBefore == RsvpWordLink.LEAD &&
+        analysis.thoughtCues[wordCursor - 1]?.protectedEmphasis == false
+    ) {
+        takeLeadTimeMs(frames, config)
+    } else {
+        0L
+    }
     frames +=
         RsvpFrame(
             tokens = frameTokens,
-            durationMs = timing.durationMs,
+            durationMs = timing.durationMs + leadMs,
             punctuationHoldMs = timing.punctuationHoldMs,
             protectedWordMs = timing.protectedWordMs,
             originalTokenIndex = frameOriginalIndex,
@@ -514,7 +543,7 @@ private fun RsvpGenerationContext.displayOriginalEndExclusive(
     nextCursor: Int,
 ): Int =
     (frameStartCursor until nextCursor)
-        .maxOfOrNull { cursor -> expanded[cursor].originalIndex + 1 }
+        .maxOfOrNull { cursor -> expanded[cursor].originalEndExclusive }
         ?: (expanded.getOrNull(frameStartCursor)?.originalIndex?.plus(1) ?: tokens.size)
 
 private fun RsvpGenerationContext.consumeContextPunctuation(cursor: Int): Int {

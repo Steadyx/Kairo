@@ -1,10 +1,17 @@
 package com.kairo.reader.ui.updates
 
+import com.kairo.reader.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class InAppUpdatePolicyTest {
+    @Test
+    fun playCoreIsPresentOnlyInThePlayBuild() {
+        val playCore = javaClass.getResource("/com/google/android/play/core/appupdate/AppUpdateManager.class")
+        assertEquals(BuildConfig.FLAVOR == "play", playCore != null)
+    }
+
     @Test
     fun updateCheckDoesNotSayUpToDateWhenPlayCannotOfferTheUpdate() {
         assertEquals(

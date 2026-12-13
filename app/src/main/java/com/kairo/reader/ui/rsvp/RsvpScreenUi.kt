@@ -9,38 +9,35 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.keepScreenOn
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kairo.reader.R
 import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.model.RsvpFontFamily
 import com.kairo.reader.core.model.RsvpFontWeight
 import com.kairo.reader.core.model.prefersOrpWindowing
 import com.kairo.reader.core.rsvp.RsvpSpeedControl
-import com.kairo.reader.ui.WindowContainerMetrics
 import com.kairo.reader.ui.bionic.BionicReadingText
-import com.kairo.reader.ui.rememberWindowContainerMetrics
+import com.kairo.reader.ui.theme.LocalProtectReadingContrast
 import com.kairo.reader.ui.theme.composeFontFamily
 import com.kairo.reader.ui.theme.readingColor
 import com.kairo.reader.ui.theme.rsvpAccentColors
@@ -67,14 +64,7 @@ internal fun RsvpPlaybackSurface(
             contextAssistMode = context.state.profile.config.contextAssistMode,
             isPlaying = runtime.isPlaying,
         )
-    val windowMetrics = rememberWindowContainerMetrics()
-    val compactLandscape = windowMetrics.isCompactLandscape(COMPACT_LANDSCAPE_MAX_HEIGHT_DP.dp)
-    val bottomChromeInset =
-        rememberBottomChromeInset(
-            runtime = runtime,
-            compactLandscape = compactLandscape,
-            windowMetrics = windowMetrics,
-        )
+    var controlsHeightPx by remember { mutableIntStateOf(0) }
     val typography =
         OrpTypography(
             fontSizeSp = runtime.currentFontSizeSp,
@@ -126,9 +116,9 @@ internal fun RsvpPlaybackSurface(
     ) {
         when (context.presentationMode) {
             ReadingPresentationMode.RSVP -> {
-                RsvpPositioningGrid(context, bottomChromeInset)
-                RsvpFocusWord(context, rsvpDisplayFrame, typography, colors, bottomChromeInset)
-                RsvpPositionGuide(context, bottomChromeInset)
+                RsvpPositioningGrid(context)
+                RsvpFocusWord(context, rsvpDisplayFrame, typography, colors, if (runtime.controlsVisible) controlsHeightPx else 0)
+                RsvpPositionGuide(context)
             }
             ReadingPresentationMode.BIONIC -> {
                 BionicReadingText(
@@ -195,6 +185,7 @@ internal fun RsvpPlaybackSurface(
         RsvpBottomControls(
             context = context,
             speedIndicatorText = speedIndicatorText,
+            onHeightChanged = { controlsHeightPx = it },
             controlsModifier =
             Modifier.rsvpTutorialTarget(
                 tutorialTargetsEnabled,
@@ -249,6 +240,8 @@ internal fun rememberRsvpDisplayedSpeed(
 internal fun rememberRsvpTextColors(
     textBrightness: Float,
     config: RsvpConfig,
+    scheme: ColorScheme = MaterialTheme.colorScheme,
+    protectContrast: Boolean = LocalProtectReadingContrast.current,
 ): OrpColors {
     val clampedBrightness = textBrightness.coerceIn(TEXT_BRIGHTNESS_MIN, TEXT_BRIGHTNESS_MAX)
     val guideBrightness =
@@ -258,11 +251,12 @@ internal fun rememberRsvpTextColors(
     val pivotLineAlpha =
         (PIVOT_LINE_ALPHA_BASE * clampedBrightness * guideBrightness)
             .coerceIn(PIVOT_LINE_ALPHA_MIN, PIVOT_LINE_ALPHA_MAX)
-    val accents = MaterialTheme.colorScheme.rsvpAccentColors()
+    val accents = scheme.rsvpAccentColors()
+    val text = scheme.onBackground.copy(alpha = clampedBrightness)
     return OrpColors(
         pivotColor = accents.pivot,
-        pivotLineColor = MaterialTheme.colorScheme.onBackground.copy(alpha = pivotLineAlpha),
-        textColor = readingColor(MaterialTheme.colorScheme.onBackground.copy(alpha = clampedBrightness)),
+        pivotLineColor = scheme.onBackground.copy(alpha = pivotLineAlpha),
+        textColor = readingColor(text, scheme.background, protectContrast),
         highlightColor = accents.wordPart,
     )
 }
@@ -273,7 +267,7 @@ private fun RsvpFocusWord(
     frame: com.kairo.reader.core.model.RsvpFrame?,
     typography: OrpTypography,
     colors: OrpColors,
-    bottomChromeInset: Dp,
+    controlsHeightPx: Int,
 ) {
     val runtime = context.runtime
     val profile = context.state.profile
@@ -283,7 +277,7 @@ private fun RsvpFocusWord(
     val contextVisible = !runtime.showQuickSettings && !runtime.isPositioningMode && !runtime.isExiting
     RsvpContextStage(
         verticalBias = runtime.currentVerticalBias,
-        modifier = Modifier.padding(bottom = bottomChromeInset),
+        controlsHeightPx = controlsHeightPx,
         pausedContext = {
             if (contextVisible && !runtime.isPlaying && content != null) {
                 RsvpPausedPhrase(content.pausedPhrase, runtime.currentFontSizeSp, runtime.currentFontFamily, runtime.currentFontWeight)
@@ -328,10 +322,7 @@ private fun RsvpFocusWord(
  * word snaps.
  */
 @Composable
-private fun RsvpPositioningGrid(
-    context: RsvpUiContext,
-    bottomChromeInset: Dp,
-) {
+private fun RsvpPositioningGrid(context: RsvpUiContext) {
     val visible =
         context.runtime.isPositioningMode && context.state.uiPrefs.positioningGridEnabled
     val lineColor =
@@ -349,7 +340,6 @@ private fun RsvpPositioningGrid(
             modifier =
             Modifier
                 .fillMaxSize()
-                .padding(bottom = bottomChromeInset)
                 .padding(horizontal = ORP_HORIZONTAL_PADDING),
         ) {
             val strokeWidth = POSITION_GUIDE_HEIGHT.toPx()
@@ -382,10 +372,7 @@ private fun RsvpPositioningGrid(
 }
 
 @Composable
-private fun RsvpPositionGuide(
-    context: RsvpUiContext,
-    bottomChromeInset: Dp,
-) {
+private fun RsvpPositionGuide(context: RsvpUiContext) {
     val runtime = context.runtime
     val visible =
         runtime.showQuickSettings || runtime.isAdjustingPosition || runtime.isPositioningMode
@@ -397,10 +384,7 @@ private fun RsvpPositionGuide(
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(
-            modifier =
-            Modifier
-                .fillMaxSize()
-                .padding(bottom = bottomChromeInset),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment =
             BiasAlignment(
                 horizontalBias = CENTER_BIAS,
@@ -422,104 +406,6 @@ private fun RsvpPositionGuide(
             )
         }
     }
-}
-
-@Composable
-private fun rememberBottomChromeInset(
-    runtime: RsvpRuntimeState,
-    compactLandscape: Boolean,
-    windowMetrics: WindowContainerMetrics,
-): Dp {
-    if (!runtime.showControls) return 0.dp
-
-    val controlsInset = rememberControlsChromeInset(compactLandscape)
-    val density = LocalDensity.current
-    val viewportHeightPx = windowMetrics.heightPx.toFloat().coerceAtLeast(1f)
-    val controlsHeightPx = with(density) { controlsInset.toPx() }
-    val orpDecorHeightPx =
-        with(density) {
-            (
-                (ORP_LINE_HEIGHT * 2) +
-                    (ORP_POINTER_HEIGHT * 2) +
-                    (ORP_TEXT_SPACER * 2)
-                ).toPx()
-        }
-    val orpTextHeightPx =
-        with(density) {
-            runtime.currentFontSizeSp
-                .coerceIn(MIN_FONT_SIZE_SP, MAX_FONT_SIZE_SP)
-                .sp
-                .toPx() * ORP_COLLISION_TEXT_HEIGHT_MULTIPLIER
-        }
-    val orpBandHalfHeightPx = (orpDecorHeightPx + orpTextHeightPx) / BIAS_SCALE_FACTOR
-    val orpCenterY =
-        viewportHeightPx *
-            (ONE_FLOAT + runtime.currentVerticalBias.coerceIn(VERTICAL_BIAS_MIN, VERTICAL_BIAS_MAX)) /
-            BIAS_SCALE_FACTOR
-    val clearancePx = with(density) { CONTROLS_ORP_CLEARANCE.toPx() }
-    val reservedInsetPx =
-        resolveControlsChromeInsetPx(
-            viewportHeightPx = viewportHeightPx,
-            controlsHeightPx = controlsHeightPx,
-            orpCenterY = orpCenterY,
-            orpBandHalfHeightPx = orpBandHalfHeightPx,
-            verticalBias = runtime.currentVerticalBias,
-            clearancePx = clearancePx,
-        )
-
-    return with(density) { reservedInsetPx.toDp() }
-}
-
-internal fun shouldReserveControlsChromeInset(
-    viewportHeightPx: Float,
-    controlsHeightPx: Float,
-    orpCenterY: Float,
-    orpBandHalfHeightPx: Float,
-    clearancePx: Float,
-): Boolean =
-    resolveControlsChromeInsetPx(
-        viewportHeightPx = viewportHeightPx,
-        controlsHeightPx = controlsHeightPx,
-        orpCenterY = orpCenterY,
-        orpBandHalfHeightPx = orpBandHalfHeightPx,
-        verticalBias = DEFAULT_VERTICAL_BIAS,
-        clearancePx = clearancePx,
-    ) > 0f
-
-internal fun resolveControlsChromeInsetPx(
-    viewportHeightPx: Float,
-    controlsHeightPx: Float,
-    orpCenterY: Float,
-    orpBandHalfHeightPx: Float,
-    verticalBias: Float,
-    clearancePx: Float,
-): Float {
-    if (controlsHeightPx <= 0f) return 0f
-    val controlsTopPx = viewportHeightPx - controlsHeightPx
-    val overflowPx = orpCenterY + orpBandHalfHeightPx + clearancePx - controlsTopPx
-    if (overflowPx <= 0f) return 0f
-
-    val biasFactor =
-        (ONE_FLOAT + verticalBias.coerceIn(VERTICAL_BIAS_MIN, VERTICAL_BIAS_MAX)) /
-            BIAS_SCALE_FACTOR
-    val insetPx = overflowPx / biasFactor.coerceAtLeast(MINIMUM_BIAS_FACTOR)
-    return insetPx.coerceIn(0f, controlsHeightPx)
-}
-
-private const val MINIMUM_BIAS_FACTOR = 0.01f
-private const val COMPACT_LANDSCAPE_MAX_HEIGHT_DP = 480
-
-@Composable
-private fun rememberControlsChromeInset(compactLandscape: Boolean): Dp {
-    val density = LocalDensity.current
-    val navigationBarsInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-    val controlsHeight =
-        if (compactLandscape) {
-            CONTROLS_COMPACT_RESERVED_HEIGHT
-        } else {
-            CONTROLS_RESERVED_HEIGHT
-        }
-    return controlsHeight + navigationBarsInset
 }
 
 internal fun resolveFontFamily(fontFamily: RsvpFontFamily): FontFamily =

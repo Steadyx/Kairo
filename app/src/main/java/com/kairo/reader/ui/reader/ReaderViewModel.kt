@@ -19,12 +19,15 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 private const val PAGINATION_WORDS_MIN_DELTA = 14
 
@@ -40,6 +43,8 @@ private suspend fun <T> runCatchingPreservingCancellation(block: suspend () -> T
 
 private class ReaderBookSession(val book: Book,) {
     val cache = ReaderChapterCache()
+    val initialWordCounts = book.chapters.map { if (it.isLinear) it.wordCount else 0 }
+    var wordCountRepair: Job? = null
 }
 
 /**
@@ -80,17 +85,16 @@ class ReaderViewModel(
         initialPageIndex: Int? = null,
     ) {
         val session = ReaderBookSession(book)
-        activeSession.set(session)
+        activeSession.getAndSet(session)?.wordCountRepair?.cancel()
         chapterLoadSequence.incrementAndGet()
         _uiState.update {
             it.copy(
-                bookWordCounts = emptyList(),
-                bookTotalWords = 0,
+                bookWordCounts = session.initialWordCounts,
+                bookTotalWords = session.initialWordCounts.sum(),
                 isLinearChapter = book.chapters.getOrNull(initialChapterIndex)?.isLinear != false,
                 auxiliaryReturn = null,
             )
         }
-        loadBookWordCounts(session)
         loadChapter(
             session = session,
             chapterIndex = initialChapterIndex,
@@ -100,38 +104,32 @@ class ReaderViewModel(
         )
     }
 
-    private fun loadBookWordCounts(session: ReaderBookSession) {
+    // Start only after a foreground chapter has been published. A session runs at most
+    // one sweep; navigation can leave at most one shared token request already in flight.
+    private fun repairWordCountsAfterLoad(session: ReaderBookSession) {
+        if (session.wordCountRepair != null) return
+        session.wordCountRepair = viewModelScope.launch {
+            val counts = withContext(dispatcherProvider.io) { repairedWordCounts(session) } ?: return@launch
+            if (activeSession.get() === session) {
+                _uiState.update { it.copy(bookWordCounts = counts, bookTotalWords = counts.sum()) }
+            }
+        }
+    }
+
+    private suspend fun repairedWordCounts(session: ReaderBookSession): List<Int>? {
         val book = session.book
-        val bookId = book.id
-        val initialCounts = book.chapters.map { if (it.isLinear) it.wordCount else 0 }
-        _uiState.update {
-            it.copy(
-                bookWordCounts = initialCounts,
-                bookTotalWords = initialCounts.sum(),
-            )
+        val repaired = session.initialWordCounts.toMutableList()
+        book.chapters.forEachIndexed { position, chapter ->
+            if (chapter.isLinear && needsChapterWordCountRepair(chapter, book.languageTag)) {
+                yield()
+                uiState.first { !it.isLoading }
+                val count = session.cache[position]?.totalWords ?: runCatchingPreservingCancellation {
+                    countWords(tokenRepository.getTokens(book.id, chapter.index))
+                }.getOrNull()
+                if (count != null) repaired[position] = count
+            }
         }
-        if (book.chapters.none { it.isLinear && needsChapterWordCountRepair(it, book.languageTag) }) return
-
-        viewModelScope.launch {
-            val counts =
-                runCatchingPreservingCancellation {
-                    withContext(dispatcherProvider.io) {
-                        book.chapters.map { chapter ->
-                            if (!chapter.isLinear) {
-                                0
-                            } else if (!needsChapterWordCountRepair(chapter, book.languageTag)) {
-                                chapter.wordCount
-                            } else {
-                                countWords(tokenRepository.getTokens(bookId, chapter.index))
-                            }
-                        }
-                    }
-                }.getOrNull() ?: initialCounts
-
-            if (activeSession.get() !== session) return@launch
-            val total = counts.sum()
-            _uiState.update { it.copy(bookWordCounts = counts, bookTotalWords = total) }
-        }
+        return repaired.takeUnless { it == session.initialWordCounts }
     }
 
     /**
@@ -229,6 +227,7 @@ class ReaderViewModel(
             }
             // Preload adjacent chapters in background
             preloadAdjacentChapters(session, chapterIndex)
+            repairWordCountsAfterLoad(session)
         } else {
             // Not cached - show loading state immediately (UI stays responsive)
             _uiState.update {
@@ -298,6 +297,7 @@ class ReaderViewModel(
 
                 // Preload adjacent chapters after current one loads
                 preloadAdjacentChapters(session, chapterIndex)
+                if (processed.isSuccess) repairWordCountsAfterLoad(session)
             }
         }
     }

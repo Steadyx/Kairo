@@ -2,12 +2,10 @@ package com.kairo.reader.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -23,7 +21,6 @@ import com.kairo.reader.ui.rsvp.VERTICAL_BIAS_MIN
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun RsvpAdvancedSettingsContent(
-    showAdvanced: Boolean,
     state: RsvpSettingsState,
     actions: RsvpSettingsActions,
 ) {
@@ -42,483 +39,52 @@ internal fun RsvpAdvancedSettingsContent(
     val onRsvpVerticalBiasChange = actions.onVerticalBiasChange
     val onRsvpHorizontalBiasChange = actions.onHorizontalBiasChange
     fun updateConfig(updater: (RsvpConfig) -> RsvpConfig) = actions.onConfigChange(updater)
-    if (showAdvanced) {
-        Spacer(modifier = Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    CompositionLocalProvider(LocalAdvancedSettingsScope provides true) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ExpandableSettingsSection(
-                title = stringResource(R.string.rsvp_speed_limits_title),
+                title = stringResource(R.string.rsvp_display_details_title),
                 summary =
                 stringResource(
-                    if (unlockExtremeSpeed) {
-                        R.string.rsvp_speed_limits_enabled
-                    } else {
-                        R.string.rsvp_speed_limits_disabled
-                    },
+                    R.string.rsvp_display_details_summary,
+                    stringResource(rsvpFontFamilyLabelRes(rsvpFontFamily)),
+                    stringResource(rsvpFontWeightLabelRes(rsvpFontWeight)),
+                    formatBias(resources, rsvpVerticalBias),
+                    formatBias(resources, rsvpHorizontalBias),
                 ),
             ) {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.rsvp_unlock_extreme_speeds_title),
-                    subtitle = stringResource(R.string.rsvp_unlock_extreme_speeds_subtitle_long),
-                    checked = unlockExtremeSpeed,
-                    onCheckedChange = { enabled ->
-                        onUnlockExtremeSpeedChange(enabled)
-                        if (!enabled && tempoMsPerWord < SAFE_MIN_TEMPO_MS_PER_WORD) {
-                            onTempoMsPerWordChange(SAFE_MIN_TEMPO_MS_PER_WORD)
-                        }
+                RsvpFontFamilySelector(
+                    selected = rsvpFontFamily,
+                    onFontFamilyChange = onRsvpFontFamilyChange,
+                )
+                RsvpFontWeightSelector(
+                    selected = rsvpFontWeight,
+                    onFontWeightChange = onRsvpFontWeightChange,
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_vertical_position_title),
+                    valueLabel = {
+                        resources.getString(
+                            R.string.format_percent,
+                            (it * Constraints.PERCENT_SCALE).toInt(),
+                        )
                     },
+                    rawValue = rsvpVerticalBias,
+                    onCommit = onRsvpVerticalBiasChange,
+                    valueRange = VERTICAL_BIAS_MIN..VERTICAL_BIAS_MAX,
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_left_bias_title),
+                    valueLabel = {
+                        resources.getString(
+                            R.string.format_percent,
+                            (it * Constraints.PERCENT_SCALE).toInt(),
+                        )
+                    },
+                    rawValue = rsvpHorizontalBias,
+                    onCommit = onRsvpHorizontalBiasChange,
+                    valueRange = HORIZONTAL_BIAS_MIN..HORIZONTAL_BIAS_MAX,
                 )
             }
-
-            ExpandableSettingsSection(
-                title = stringResource(R.string.rsvp_readability_floors_title),
-                summary =
-                stringResource(
-                    R.string.rsvp_readability_floors_summary,
-                    config.longWordChars,
-                    config.subwordChunkPauseMs,
-                ),
-            ) {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.rsvp_word_parts_title),
-                    subtitle = stringResource(R.string.rsvp_word_parts_subtitle),
-                    checked = config.showDifficultWordParts,
-                    onCheckedChange = { enabled -> updateConfig { it.copy(showDifficultWordParts = enabled) } },
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_min_word_time_title),
-                    subtitle = stringResource(R.string.rsvp_min_word_time_subtitle),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.minWordMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                minWordMs =
-                                newValue.toLong().coerceIn(Constraints.MIN_WORD_MS, Constraints.MAX_WORD_MS),
-                            )
-                        }
-                    },
-                    valueRange = Constraints.MIN_WORD_MS.toFloat()..Constraints.MAX_WORD_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_long_word_min_title),
-                    subtitle = stringResource(R.string.rsvp_long_word_min_subtitle),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.longWordMinMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                longWordMinMs =
-                                newValue.toLong().coerceIn(
-                                    Constraints.MIN_LONG_WORD_MS,
-                                    Constraints.MAX_LONG_WORD_MS,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    Constraints.MIN_LONG_WORD_MS.toFloat()..Constraints.MAX_LONG_WORD_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_long_word_threshold_title),
-                    valueLabel = { resources.getString(R.string.format_chars, it.toInt()) },
-                    rawValue = config.longWordChars.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                longWordChars =
-                                newValue.toInt().coerceIn(
-                                    Constraints.MIN_LONG_WORD_CHARS,
-                                    Constraints.MAX_LONG_WORD_CHARS,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    Constraints.MIN_LONG_WORD_CHARS.toFloat()..Constraints.MAX_LONG_WORD_CHARS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_split_word_pause_title),
-                    subtitle = stringResource(R.string.rsvp_split_word_pause_subtitle),
-                    valueLabel = { resources.getString(R.string.format_plus_ms, it.toLong()) },
-                    rawValue = config.subwordChunkPauseMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                subwordChunkPauseMs =
-                                newValue.toLong().coerceIn(0L, Constraints.MAX_SUBWORD_PAUSE_MS),
-                            )
-                        }
-                    },
-                    valueRange = 0f..Constraints.MAX_SUBWORD_PAUSE_MS.toFloat(),
-                )
-            }
-
-            ExpandableSettingsSection(
-                title = stringResource(R.string.rsvp_punctuation_pauses_title),
-                summary =
-                stringResource(
-                    R.string.rsvp_punctuation_pauses_summary,
-                    formatMultiplier(resources, config.punctuationPauseFactor),
-                    config.commaPauseMs,
-                    config.periodPauseMs,
-                    config.paragraphPauseMs,
-                    formatMultiplier(resources, config.pageBreakPauseMultiplier),
-                ),
-            ) {
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_breathing_title),
-                    subtitle = stringResource(R.string.rsvp_punctuation_breathing_subtitle),
-                    valueLabel = { resources.getString(R.string.format_multiplier, it) },
-                    rawValue = config.punctuationPauseFactor.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                punctuationPauseFactor =
-                                newValue.toDouble().coerceIn(
-                                    Constraints.MIN_PUNCTUATION_PAUSE_FACTOR,
-                                    Constraints.MAX_PUNCTUATION_PAUSE_FACTOR,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    Constraints.MIN_PUNCTUATION_PAUSE_FACTOR.toFloat()..Constraints.MAX_PUNCTUATION_PAUSE_FACTOR.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_comma),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.commaPauseMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                commaPauseMs =
-                                newValue.toLong().coerceIn(0L, Constraints.MAX_COMMA_PAUSE_MS),
-                            )
-                        }
-                    },
-                    valueRange = 0f..Constraints.MAX_COMMA_PAUSE_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_period),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.periodPauseMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                periodPauseMs =
-                                newValue.toLong().coerceIn(0L, Constraints.MAX_PERIOD_PAUSE_MS),
-                            )
-                        }
-                    },
-                    valueRange = 0f..Constraints.MAX_PERIOD_PAUSE_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_sentence_end_pause_title),
-                    subtitle = stringResource(R.string.rsvp_sentence_end_pause_subtitle),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.sentenceEndPauseMs.toFloat(),
-                    onCommit = { value ->
-                        updateConfig { it.copy(sentenceEndPauseMs = value.toLong().coerceIn(0L, Constraints.MAX_SENTENCE_END_PAUSE_MS)) }
-                    },
-                    valueRange = 0f..Constraints.MAX_SENTENCE_END_PAUSE_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_dash),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.dashPauseMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                dashPauseMs =
-                                newValue.toLong().coerceIn(0L, Constraints.MAX_DASH_PAUSE_MS),
-                            )
-                        }
-                    },
-                    valueRange = 0f..Constraints.MAX_DASH_PAUSE_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_semicolon),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.semicolonPauseMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                semicolonPauseMs =
-                                newValue.toLong().coerceIn(0L, Constraints.MAX_SEMICOLON_PAUSE_MS),
-                            )
-                        }
-                    },
-                    valueRange = 0f..Constraints.MAX_SEMICOLON_PAUSE_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_colon),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.colonPauseMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                colonPauseMs =
-                                newValue.toLong().coerceIn(0L, Constraints.MAX_COLON_PAUSE_MS),
-                            )
-                        }
-                    },
-                    valueRange = 0f..Constraints.MAX_COLON_PAUSE_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_parentheses),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.parenthesesPauseMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                parenthesesPauseMs =
-                                newValue.toLong().coerceIn(
-                                    0L,
-                                    Constraints.MAX_PARENTHESES_PAUSE_MS,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange = 0f..Constraints.MAX_PARENTHESES_PAUSE_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_quotes),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.quotePauseMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                quotePauseMs =
-                                newValue.toLong().coerceIn(0L, Constraints.MAX_QUOTE_PAUSE_MS),
-                            )
-                        }
-                    },
-                    valueRange = 0f..Constraints.MAX_QUOTE_PAUSE_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_paragraph),
-                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
-                    rawValue = config.paragraphPauseMs.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                paragraphPauseMs =
-                                newValue.toLong().coerceIn(0L, Constraints.MAX_PARAGRAPH_PAUSE_MS),
-                            )
-                        }
-                    },
-                    valueRange = 0f..Constraints.MAX_PARAGRAPH_PAUSE_MS.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_paragraph_strength_title),
-                    subtitle = stringResource(R.string.rsvp_punctuation_paragraph_strength_subtitle),
-                    valueLabel = { resources.getString(R.string.format_multiplier, it) },
-                    rawValue = config.paragraphPauseMultiplier.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                paragraphPauseMultiplier =
-                                newValue.toDouble().coerceIn(
-                                    Constraints.MIN_PARAGRAPH_PAUSE_MULTIPLIER,
-                                    Constraints.MAX_PARAGRAPH_PAUSE_MULTIPLIER,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    Constraints.MIN_PARAGRAPH_PAUSE_MULTIPLIER.toFloat()..Constraints.MAX_PARAGRAPH_PAUSE_MULTIPLIER.toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_punctuation_page_break_title),
-                    subtitle = stringResource(R.string.rsvp_punctuation_page_break_subtitle),
-                    valueLabel = { resources.getString(R.string.format_multiplier, it) },
-                    rawValue = config.pageBreakPauseMultiplier.toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                pageBreakPauseMultiplier =
-                                newValue.toDouble().coerceIn(
-                                    Constraints.MIN_PAGE_BREAK_PAUSE_MULTIPLIER,
-                                    Constraints.MAX_PAGE_BREAK_PAUSE_MULTIPLIER,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    Constraints.MIN_PAGE_BREAK_PAUSE_MULTIPLIER.toFloat()..Constraints.MAX_PAGE_BREAK_PAUSE_MULTIPLIER.toFloat(),
-                )
-            }
-
-            ExpandableSettingsSection(
-                title = stringResource(R.string.rsvp_pause_scaling_title),
-                summary =
-                stringResource(
-                    R.string.rsvp_pause_scaling_summary,
-                    formatPercent(resources, config.pauseScaleExponent),
-                    formatPercent(resources, config.minPauseScale),
-                ),
-            ) {
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_scale_exponent_title),
-                    subtitle = stringResource(R.string.rsvp_scale_exponent_subtitle),
-                    valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
-                    rawValue = (config.pauseScaleExponent * Constraints.PERCENT_SCALE).toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                pauseScaleExponent =
-                                (newValue / Constraints.PERCENT_SCALE).coerceIn(
-                                    Constraints.MIN_PAUSE_SCALE_EXPONENT,
-                                    Constraints.MAX_PAUSE_SCALE_EXPONENT,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    (Constraints.MIN_PAUSE_SCALE_EXPONENT * Constraints.PERCENT_SCALE)
-                        .toFloat()..(Constraints.MAX_PAUSE_SCALE_EXPONENT * Constraints.PERCENT_SCALE).toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_minimum_scale_title),
-                    subtitle = stringResource(R.string.rsvp_minimum_scale_subtitle),
-                    valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
-                    rawValue = (config.minPauseScale * Constraints.PERCENT_SCALE).toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                minPauseScale =
-                                (newValue / Constraints.PERCENT_SCALE).coerceIn(
-                                    Constraints.MIN_PAUSE_SCALE,
-                                    Constraints.MAX_PAUSE_SCALE,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    (Constraints.MIN_PAUSE_SCALE * Constraints.PERCENT_SCALE)
-                        .toFloat()..(Constraints.MAX_PAUSE_SCALE * Constraints.PERCENT_SCALE).toFloat(),
-                )
-            }
-
-            ExpandableSettingsSection(
-                title = stringResource(R.string.rsvp_context_shaping_title),
-                summary =
-                stringResource(
-                    R.string.rsvp_context_shaping_summary,
-                    formatDeltaPercent(resources, config.parentheticalMultiplier),
-                    formatPercent(resources, config.dialogueMultiplier),
-                ),
-            ) {
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_parentheticals_title),
-                    valueLabel = { resources.getString(R.string.format_plus_percent, it.toInt()) },
-                    rawValue =
-                    (
-                        (config.parentheticalMultiplier - Constraints.MIN_PARENTHETICAL_MULTIPLIER) *
-                            Constraints.PERCENT_SCALE
-                        ).toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                parentheticalMultiplier =
-                                (
-                                    Constraints.MIN_PARENTHETICAL_MULTIPLIER +
-                                        newValue / Constraints.PERCENT_SCALE
-                                    ).coerceIn(
-                                    Constraints.MIN_PARENTHETICAL_MULTIPLIER,
-                                    Constraints.MAX_PARENTHETICAL_MULTIPLIER,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    0f..(
-                        (
-                            Constraints.MAX_PARENTHETICAL_MULTIPLIER -
-                                Constraints.MIN_PARENTHETICAL_MULTIPLIER
-                            ) *
-                            Constraints.PERCENT_SCALE
-                        ).toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_dialogue_pace_title),
-                    valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
-                    rawValue = (config.dialogueMultiplier * Constraints.PERCENT_SCALE).toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                dialogueMultiplier =
-                                (newValue / Constraints.PERCENT_SCALE).coerceIn(
-                                    Constraints.MIN_DIALOGUE_MULTIPLIER,
-                                    Constraints.MAX_DIALOGUE_MULTIPLIER,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    (Constraints.MIN_DIALOGUE_MULTIPLIER * Constraints.PERCENT_SCALE)
-                        .toFloat()..(Constraints.MAX_DIALOGUE_MULTIPLIER * Constraints.PERCENT_SCALE).toFloat(),
-                )
-                DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_dialogue_punctuation_title),
-                    subtitle = stringResource(R.string.rsvp_dialogue_punctuation_subtitle),
-                    valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
-                    rawValue = (config.dialoguePunctuationScale * Constraints.PERCENT_SCALE).toFloat(),
-                    onCommit = { newValue ->
-                        updateConfig {
-                            it.copy(
-                                dialoguePunctuationScale =
-                                percentToMultiplier(
-                                    newValue,
-                                    minValue = Constraints.MIN_DIALOGUE_PUNCTUATION_SCALE,
-                                    maxValue = Constraints.MAX_DIALOGUE_PUNCTUATION_SCALE,
-                                ),
-                            )
-                        }
-                    },
-                    valueRange =
-                    (Constraints.MIN_DIALOGUE_PUNCTUATION_SCALE * Constraints.PERCENT_SCALE)
-                        .toFloat()..(Constraints.MAX_DIALOGUE_PUNCTUATION_SCALE * Constraints.PERCENT_SCALE).toFloat(),
-                )
-                SettingsSwitchRow(
-                    title = stringResource(R.string.rsvp_parenthetical_aside_title),
-                    subtitle = stringResource(R.string.rsvp_parenthetical_aside_subtitle),
-                    checked = config.useParentheticalAside,
-                    onCheckedChange = { enabled ->
-                        updateConfig { it.copy(useParentheticalAside = enabled) }
-                    },
-                )
-                if (config.useParentheticalAside) {
-                    DeferredSliderRow(
-                        title = stringResource(R.string.rsvp_parenthetical_aside_pace_title),
-                        subtitle = stringResource(R.string.rsvp_parenthetical_aside_pace_subtitle),
-                        valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
-                        rawValue =
-                        (config.parentheticalAsideMultiplier * Constraints.PERCENT_SCALE).toFloat(),
-                        onCommit = { newValue ->
-                            updateConfig {
-                                it.copy(
-                                    parentheticalAsideMultiplier =
-                                    percentToMultiplier(
-                                        newValue,
-                                        minValue = Constraints.MIN_PARENTHETICAL_ASIDE_MULTIPLIER,
-                                        maxValue = Constraints.MAX_PARENTHETICAL_ASIDE_MULTIPLIER,
-                                    ),
-                                )
-                            }
-                        },
-                        valueRange =
-                        (
-                            Constraints.MIN_PARENTHETICAL_ASIDE_MULTIPLIER *
-                                Constraints.PERCENT_SCALE
-                            ).toFloat()..(
-                            Constraints.MAX_PARENTHETICAL_ASIDE_MULTIPLIER *
-                                Constraints.PERCENT_SCALE
-                            ).toFloat(),
-                    )
-                }
-            }
-
             ExpandableSettingsSection(
                 title = stringResource(R.string.rsvp_rhythm_title),
                 summary =
@@ -727,47 +293,476 @@ internal fun RsvpAdvancedSettingsContent(
             }
 
             ExpandableSettingsSection(
-                title = stringResource(R.string.rsvp_display_details_title),
+                title = stringResource(R.string.rsvp_punctuation_pauses_title),
                 summary =
                 stringResource(
-                    R.string.rsvp_display_details_summary,
-                    stringResource(rsvpFontFamilyLabelRes(rsvpFontFamily)),
-                    stringResource(rsvpFontWeightLabelRes(rsvpFontWeight)),
-                    formatBias(resources, rsvpVerticalBias),
-                    formatBias(resources, rsvpHorizontalBias),
+                    R.string.rsvp_punctuation_pauses_summary,
+                    formatMultiplier(resources, config.punctuationPauseFactor),
+                    config.commaPauseMs,
+                    config.periodPauseMs,
+                    config.paragraphPauseMs,
+                    formatMultiplier(resources, config.pageBreakPauseMultiplier),
                 ),
             ) {
-                RsvpFontFamilySelector(
-                    selected = rsvpFontFamily,
-                    onFontFamilyChange = onRsvpFontFamilyChange,
-                )
-                RsvpFontWeightSelector(
-                    selected = rsvpFontWeight,
-                    onFontWeightChange = onRsvpFontWeightChange,
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_punctuation_breathing_title),
+                    subtitle = stringResource(R.string.rsvp_punctuation_breathing_subtitle),
+                    valueLabel = { resources.getString(R.string.format_multiplier, it) },
+                    rawValue = config.punctuationPauseFactor.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                punctuationPauseFactor =
+                                newValue.toDouble().coerceIn(
+                                    Constraints.MIN_PUNCTUATION_PAUSE_FACTOR,
+                                    Constraints.MAX_PUNCTUATION_PAUSE_FACTOR,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    Constraints.MIN_PUNCTUATION_PAUSE_FACTOR.toFloat()..Constraints.MAX_PUNCTUATION_PAUSE_FACTOR.toFloat(),
                 )
                 DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_vertical_position_title),
-                    valueLabel = {
-                        resources.getString(
-                            R.string.format_percent,
-                            (it * Constraints.PERCENT_SCALE).toInt(),
-                        )
+                    title = stringResource(R.string.rsvp_punctuation_comma),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.commaPauseMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                commaPauseMs =
+                                newValue.toLong().coerceIn(0L, Constraints.MAX_COMMA_PAUSE_MS),
+                            )
+                        }
                     },
-                    rawValue = rsvpVerticalBias,
-                    onCommit = onRsvpVerticalBiasChange,
-                    valueRange = VERTICAL_BIAS_MIN..VERTICAL_BIAS_MAX,
+                    valueRange = 0f..Constraints.MAX_COMMA_PAUSE_MS.toFloat(),
                 )
                 DeferredSliderRow(
-                    title = stringResource(R.string.rsvp_left_bias_title),
-                    valueLabel = {
-                        resources.getString(
-                            R.string.format_percent,
-                            (it * Constraints.PERCENT_SCALE).toInt(),
-                        )
+                    title = stringResource(R.string.rsvp_punctuation_period),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.periodPauseMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                periodPauseMs =
+                                newValue.toLong().coerceIn(0L, Constraints.MAX_PERIOD_PAUSE_MS),
+                            )
+                        }
                     },
-                    rawValue = rsvpHorizontalBias,
-                    onCommit = onRsvpHorizontalBiasChange,
-                    valueRange = HORIZONTAL_BIAS_MIN..HORIZONTAL_BIAS_MAX,
+                    valueRange = 0f..Constraints.MAX_PERIOD_PAUSE_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_sentence_end_pause_title),
+                    subtitle = stringResource(R.string.rsvp_sentence_end_pause_subtitle),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.sentenceEndPauseMs.toFloat(),
+                    onCommit = { value ->
+                        updateConfig { it.copy(sentenceEndPauseMs = value.toLong().coerceIn(0L, Constraints.MAX_SENTENCE_END_PAUSE_MS)) }
+                    },
+                    valueRange = 0f..Constraints.MAX_SENTENCE_END_PAUSE_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_punctuation_dash),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.dashPauseMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                dashPauseMs =
+                                newValue.toLong().coerceIn(0L, Constraints.MAX_DASH_PAUSE_MS),
+                            )
+                        }
+                    },
+                    valueRange = 0f..Constraints.MAX_DASH_PAUSE_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_punctuation_semicolon),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.semicolonPauseMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                semicolonPauseMs =
+                                newValue.toLong().coerceIn(0L, Constraints.MAX_SEMICOLON_PAUSE_MS),
+                            )
+                        }
+                    },
+                    valueRange = 0f..Constraints.MAX_SEMICOLON_PAUSE_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_punctuation_colon),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.colonPauseMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                colonPauseMs =
+                                newValue.toLong().coerceIn(0L, Constraints.MAX_COLON_PAUSE_MS),
+                            )
+                        }
+                    },
+                    valueRange = 0f..Constraints.MAX_COLON_PAUSE_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_punctuation_parentheses),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.parenthesesPauseMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                parenthesesPauseMs =
+                                newValue.toLong().coerceIn(
+                                    0L,
+                                    Constraints.MAX_PARENTHESES_PAUSE_MS,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange = 0f..Constraints.MAX_PARENTHESES_PAUSE_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_punctuation_quotes),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.quotePauseMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                quotePauseMs =
+                                newValue.toLong().coerceIn(0L, Constraints.MAX_QUOTE_PAUSE_MS),
+                            )
+                        }
+                    },
+                    valueRange = 0f..Constraints.MAX_QUOTE_PAUSE_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_punctuation_paragraph),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.paragraphPauseMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                paragraphPauseMs =
+                                newValue.toLong().coerceIn(0L, Constraints.MAX_PARAGRAPH_PAUSE_MS),
+                            )
+                        }
+                    },
+                    valueRange = 0f..Constraints.MAX_PARAGRAPH_PAUSE_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_punctuation_paragraph_strength_title),
+                    subtitle = stringResource(R.string.rsvp_punctuation_paragraph_strength_subtitle),
+                    valueLabel = { resources.getString(R.string.format_multiplier, it) },
+                    rawValue = config.paragraphPauseMultiplier.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                paragraphPauseMultiplier =
+                                newValue.toDouble().coerceIn(
+                                    Constraints.MIN_PARAGRAPH_PAUSE_MULTIPLIER,
+                                    Constraints.MAX_PARAGRAPH_PAUSE_MULTIPLIER,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    Constraints.MIN_PARAGRAPH_PAUSE_MULTIPLIER.toFloat()..Constraints.MAX_PARAGRAPH_PAUSE_MULTIPLIER.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_punctuation_page_break_title),
+                    subtitle = stringResource(R.string.rsvp_punctuation_page_break_subtitle),
+                    valueLabel = { resources.getString(R.string.format_multiplier, it) },
+                    rawValue = config.pageBreakPauseMultiplier.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                pageBreakPauseMultiplier =
+                                newValue.toDouble().coerceIn(
+                                    Constraints.MIN_PAGE_BREAK_PAUSE_MULTIPLIER,
+                                    Constraints.MAX_PAGE_BREAK_PAUSE_MULTIPLIER,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    Constraints.MIN_PAGE_BREAK_PAUSE_MULTIPLIER.toFloat()..Constraints.MAX_PAGE_BREAK_PAUSE_MULTIPLIER.toFloat(),
+                )
+            }
+
+            ExpandableSettingsSection(
+                title = stringResource(R.string.rsvp_readability_floors_title),
+                summary =
+                stringResource(
+                    R.string.rsvp_readability_floors_summary,
+                    config.longWordChars,
+                    config.subwordChunkPauseMs,
+                ),
+            ) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.rsvp_word_parts_title),
+                    subtitle = stringResource(R.string.rsvp_word_parts_subtitle),
+                    checked = config.showDifficultWordParts,
+                    onCheckedChange = { enabled -> updateConfig { it.copy(showDifficultWordParts = enabled) } },
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_min_word_time_title),
+                    subtitle = stringResource(R.string.rsvp_min_word_time_subtitle),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.minWordMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                minWordMs =
+                                newValue.toLong().coerceIn(Constraints.MIN_WORD_MS, Constraints.MAX_WORD_MS),
+                            )
+                        }
+                    },
+                    valueRange = Constraints.MIN_WORD_MS.toFloat()..Constraints.MAX_WORD_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_long_word_min_title),
+                    subtitle = stringResource(R.string.rsvp_long_word_min_subtitle),
+                    valueLabel = { resources.getString(R.string.format_ms, it.toLong()) },
+                    rawValue = config.longWordMinMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                longWordMinMs =
+                                newValue.toLong().coerceIn(
+                                    Constraints.MIN_LONG_WORD_MS,
+                                    Constraints.MAX_LONG_WORD_MS,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    Constraints.MIN_LONG_WORD_MS.toFloat()..Constraints.MAX_LONG_WORD_MS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_long_word_threshold_title),
+                    valueLabel = { resources.getString(R.string.format_chars, it.toInt()) },
+                    rawValue = config.longWordChars.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                longWordChars =
+                                newValue.toInt().coerceIn(
+                                    Constraints.MIN_LONG_WORD_CHARS,
+                                    Constraints.MAX_LONG_WORD_CHARS,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    Constraints.MIN_LONG_WORD_CHARS.toFloat()..Constraints.MAX_LONG_WORD_CHARS.toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_split_word_pause_title),
+                    subtitle = stringResource(R.string.rsvp_split_word_pause_subtitle),
+                    valueLabel = { resources.getString(R.string.format_plus_ms, it.toLong()) },
+                    rawValue = config.subwordChunkPauseMs.toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                subwordChunkPauseMs =
+                                newValue.toLong().coerceIn(0L, Constraints.MAX_SUBWORD_PAUSE_MS),
+                            )
+                        }
+                    },
+                    valueRange = 0f..Constraints.MAX_SUBWORD_PAUSE_MS.toFloat(),
+                )
+            }
+
+            ExpandableSettingsSection(
+                title = stringResource(R.string.rsvp_context_shaping_title),
+                summary =
+                stringResource(
+                    R.string.rsvp_context_shaping_summary,
+                    formatDeltaPercent(resources, config.parentheticalMultiplier),
+                    formatPercent(resources, config.dialogueMultiplier),
+                ),
+            ) {
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_parentheticals_title),
+                    valueLabel = { resources.getString(R.string.format_plus_percent, it.toInt()) },
+                    rawValue =
+                    (
+                        (config.parentheticalMultiplier - Constraints.MIN_PARENTHETICAL_MULTIPLIER) *
+                            Constraints.PERCENT_SCALE
+                        ).toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                parentheticalMultiplier =
+                                (
+                                    Constraints.MIN_PARENTHETICAL_MULTIPLIER +
+                                        newValue / Constraints.PERCENT_SCALE
+                                    ).coerceIn(
+                                    Constraints.MIN_PARENTHETICAL_MULTIPLIER,
+                                    Constraints.MAX_PARENTHETICAL_MULTIPLIER,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    0f..(
+                        (
+                            Constraints.MAX_PARENTHETICAL_MULTIPLIER -
+                                Constraints.MIN_PARENTHETICAL_MULTIPLIER
+                            ) *
+                            Constraints.PERCENT_SCALE
+                        ).toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_dialogue_pace_title),
+                    valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
+                    rawValue = (config.dialogueMultiplier * Constraints.PERCENT_SCALE).toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                dialogueMultiplier =
+                                (newValue / Constraints.PERCENT_SCALE).coerceIn(
+                                    Constraints.MIN_DIALOGUE_MULTIPLIER,
+                                    Constraints.MAX_DIALOGUE_MULTIPLIER,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    (Constraints.MIN_DIALOGUE_MULTIPLIER * Constraints.PERCENT_SCALE)
+                        .toFloat()..(Constraints.MAX_DIALOGUE_MULTIPLIER * Constraints.PERCENT_SCALE).toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_dialogue_punctuation_title),
+                    subtitle = stringResource(R.string.rsvp_dialogue_punctuation_subtitle),
+                    valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
+                    rawValue = (config.dialoguePunctuationScale * Constraints.PERCENT_SCALE).toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                dialoguePunctuationScale =
+                                percentToMultiplier(
+                                    newValue,
+                                    minValue = Constraints.MIN_DIALOGUE_PUNCTUATION_SCALE,
+                                    maxValue = Constraints.MAX_DIALOGUE_PUNCTUATION_SCALE,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    (Constraints.MIN_DIALOGUE_PUNCTUATION_SCALE * Constraints.PERCENT_SCALE)
+                        .toFloat()..(Constraints.MAX_DIALOGUE_PUNCTUATION_SCALE * Constraints.PERCENT_SCALE).toFloat(),
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.rsvp_parenthetical_aside_title),
+                    subtitle = stringResource(R.string.rsvp_parenthetical_aside_subtitle),
+                    checked = config.useParentheticalAside,
+                    onCheckedChange = { enabled ->
+                        updateConfig { it.copy(useParentheticalAside = enabled) }
+                    },
+                )
+                if (config.useParentheticalAside) {
+                    DeferredSliderRow(
+                        title = stringResource(R.string.rsvp_parenthetical_aside_pace_title),
+                        subtitle = stringResource(R.string.rsvp_parenthetical_aside_pace_subtitle),
+                        valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
+                        rawValue =
+                        (config.parentheticalAsideMultiplier * Constraints.PERCENT_SCALE).toFloat(),
+                        onCommit = { newValue ->
+                            updateConfig {
+                                it.copy(
+                                    parentheticalAsideMultiplier =
+                                    percentToMultiplier(
+                                        newValue,
+                                        minValue = Constraints.MIN_PARENTHETICAL_ASIDE_MULTIPLIER,
+                                        maxValue = Constraints.MAX_PARENTHETICAL_ASIDE_MULTIPLIER,
+                                    ),
+                                )
+                            }
+                        },
+                        valueRange =
+                        (
+                            Constraints.MIN_PARENTHETICAL_ASIDE_MULTIPLIER *
+                                Constraints.PERCENT_SCALE
+                            ).toFloat()..(
+                            Constraints.MAX_PARENTHETICAL_ASIDE_MULTIPLIER *
+                                Constraints.PERCENT_SCALE
+                            ).toFloat(),
+                    )
+                }
+            }
+
+            ExpandableSettingsSection(
+                title = stringResource(R.string.rsvp_pause_scaling_title),
+                summary =
+                stringResource(
+                    R.string.rsvp_pause_scaling_summary,
+                    formatPercent(resources, config.pauseScaleExponent),
+                    formatPercent(resources, config.minPauseScale),
+                ),
+            ) {
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_scale_exponent_title),
+                    subtitle = stringResource(R.string.rsvp_scale_exponent_subtitle),
+                    valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
+                    rawValue = (config.pauseScaleExponent * Constraints.PERCENT_SCALE).toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                pauseScaleExponent =
+                                (newValue / Constraints.PERCENT_SCALE).coerceIn(
+                                    Constraints.MIN_PAUSE_SCALE_EXPONENT,
+                                    Constraints.MAX_PAUSE_SCALE_EXPONENT,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    (Constraints.MIN_PAUSE_SCALE_EXPONENT * Constraints.PERCENT_SCALE)
+                        .toFloat()..(Constraints.MAX_PAUSE_SCALE_EXPONENT * Constraints.PERCENT_SCALE).toFloat(),
+                )
+                DeferredSliderRow(
+                    title = stringResource(R.string.rsvp_minimum_scale_title),
+                    subtitle = stringResource(R.string.rsvp_minimum_scale_subtitle),
+                    valueLabel = { resources.getString(R.string.format_percent, it.toInt()) },
+                    rawValue = (config.minPauseScale * Constraints.PERCENT_SCALE).toFloat(),
+                    onCommit = { newValue ->
+                        updateConfig {
+                            it.copy(
+                                minPauseScale =
+                                (newValue / Constraints.PERCENT_SCALE).coerceIn(
+                                    Constraints.MIN_PAUSE_SCALE,
+                                    Constraints.MAX_PAUSE_SCALE,
+                                ),
+                            )
+                        }
+                    },
+                    valueRange =
+                    (Constraints.MIN_PAUSE_SCALE * Constraints.PERCENT_SCALE)
+                        .toFloat()..(Constraints.MAX_PAUSE_SCALE * Constraints.PERCENT_SCALE).toFloat(),
+                )
+            }
+
+            ExpandableSettingsSection(
+                title = stringResource(R.string.rsvp_speed_limits_title),
+                summary =
+                stringResource(
+                    if (unlockExtremeSpeed) {
+                        R.string.rsvp_speed_limits_enabled
+                    } else {
+                        R.string.rsvp_speed_limits_disabled
+                    },
+                ),
+            ) {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.rsvp_unlock_extreme_speeds_title),
+                    subtitle = stringResource(R.string.rsvp_unlock_extreme_speeds_subtitle_long),
+                    checked = unlockExtremeSpeed,
+                    onCheckedChange = { enabled ->
+                        onUnlockExtremeSpeedChange(enabled)
+                        if (!enabled && tempoMsPerWord < SAFE_MIN_TEMPO_MS_PER_WORD) {
+                            onTempoMsPerWordChange(SAFE_MIN_TEMPO_MS_PER_WORD)
+                        }
+                    },
                 )
             }
         }

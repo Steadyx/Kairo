@@ -50,7 +50,8 @@ internal fun currentResumePoint(context: RsvpUiContext): RsvpResumePoint {
     val runtime = context.runtime
     val frames = context.frameState.frames
     val book = context.state.book
-    val currentIndex = resolveCurrentTokenIndex(frames, runtime.frameIndex, book.startIndex)
+    // During a settings reload the single preview frame may still have the previous chapter frame index.
+    val currentIndex = resolveCurrentTokenIndex(frames, runtime.frameIndex, runtime.currentTokenIndex)
     val safeIndex =
         if (book.tokens.isNotEmpty()) {
             book.tokens.nearestWordIndex(currentIndex)
@@ -61,7 +62,7 @@ internal fun currentResumePoint(context: RsvpUiContext): RsvpResumePoint {
         resolveCurrentResumeCursor(
             frames = frames,
             frameIndex = runtime.frameIndex,
-            fallbackCursor = book.startResumeCursor.takeIf { it >= 0 } ?: -1,
+            fallbackCursor = runtime.currentResumeCursor,
         )
     return RsvpResumePoint(
         tokenIndex = safeIndex,

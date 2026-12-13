@@ -5,6 +5,8 @@ import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.isMidSentencePunctuation
 import com.kairo.reader.core.rsvp.RsvpLanguagePolicy
+import com.kairo.reader.core.rsvp.analysis.RsvpWordLink
+import com.kairo.reader.core.rsvp.analysis.englishWordLink
 import com.kairo.reader.core.rsvp.engine.BoundaryBefore
 import com.kairo.reader.core.rsvp.engine.ExpandedToken
 import com.kairo.reader.core.rsvp.text.boundaryBeforeForPunctuation
@@ -37,6 +39,8 @@ internal data class RsvpAtom(
     val kind: RsvpAtomKind,
     val dialogueRole: RsvpDialogueRole = RsvpDialogueRole.NARRATION,
     val entitySpanId: Int? = null,
+    val linkBefore: RsvpWordLink = RsvpWordLink.NONE,
+    val difficulty: Double? = null,
 )
 
 internal class RsvpAtomStream private constructor(val atoms: List<RsvpAtom>, val languagePolicy: RsvpLanguagePolicy,) {
@@ -82,7 +86,10 @@ internal class RsvpAtomStream private constructor(val atoms: List<RsvpAtom>, val
             useDialogueDetection: Boolean,
             useParentheticalAside: Boolean,
         ): RsvpAtomStream {
-            val baseAtoms = expandedTokens.map(::baseAtom)
+            val baseAtoms = expandedTokens.mapIndexed { index, entry ->
+                val link = if (languagePolicy == RsvpLanguagePolicy.ENGLISH) englishWordLink(expandedTokens, index) else RsvpWordLink.NONE
+                baseAtom(entry, link)
+            }
             val withRoles =
                 annotateRoles(
                     atoms = baseAtoms,
@@ -96,9 +103,11 @@ internal class RsvpAtomStream private constructor(val atoms: List<RsvpAtom>, val
             )
         }
 
-        private fun baseAtom(expanded: ExpandedToken): RsvpAtom =
+        private fun baseAtom(expanded: ExpandedToken, link: RsvpWordLink): RsvpAtom =
             RsvpAtom(
                 token = expanded.token,
+                linkBefore = link,
+                difficulty = expanded.readingDemand?.difficulty,
                 expandedCursor = expanded.expandedIndex,
                 originalIndex = expanded.originalIndex,
                 sourceCharacterStart = expanded.sourceCharacterStart,
@@ -295,7 +304,7 @@ internal class RsvpAtomStream private constructor(val atoms: List<RsvpAtom>, val
                     cursor++
                 }
             }
-            return atoms.mapIndexed { index, atom -> atom.copy(entitySpanId = entityIds[index]) }
+            return atoms.mapIndexed { index, atom -> entityIds[index]?.let { atom.copy(entitySpanId = it) } ?: atom }
         }
     }
 }

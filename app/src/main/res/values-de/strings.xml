@@ -56,7 +56,7 @@
     <string name="library_delete_message">"%1$s" aus deiner Bibliothek entfernen? Dies kann nicht rückgängig gemacht werden.</string>
 
     <string name="reader_settings_title">Leseeinstellungen</string>
-    <string name="reader_settings_subtitle">Schriftgröße, Thema, Scrollen</string>
+    <string name="reader_settings_subtitle">Schriftgröße, Helligkeit und Scrollen</string>
     <string name="reader_theme_title">Lesethema</string>
     <string name="reader_theme_light">Hell</string>
     <string name="reader_theme_linen">Leinen</string>
@@ -108,7 +108,7 @@
     <string name="focus_settings_subtitle">Minimalmodus und Nicht stören-Optionen</string>
 
     <string name="rsvp_settings_title">Schnelllesen-Einstellungen</string>
-    <string name="rsvp_settings_subtitle">Zeitprofil, Lesbarkeit, Anzeige</string>
+    <string name="rsvp_settings_subtitle">Wortgruppen, Leserhythmus und Profile</string>
     <string name="rsvp_preparing">Schnelllesen wird vorbereitet…</string>
     <string name="rsvp_empty_state">Kein Inhalt zum Anzeigen.\nTippen, um zurückzugehen.</string>
     <string name="rsvp_quick_settings_title">Schnelleinstellungen</string>
@@ -120,8 +120,12 @@
     <string name="rsvp_positioning_hint">Positionierungsmodus - wische zum Bewegen\nHier tippen, um fertig</string>
     <string name="rsvp_text_size_title">Textgröße</string>
     <string name="rsvp_text_brightness_subtitle">Dimmt das Wort in der Schnellleseansicht, ohne das Thema zu ändern.</string>
-    <string name="rsvp_quick_tune_title">Schnellabstimmung</string>
-    <string name="rsvp_quick_tune_subtitle">Hier starten. Erweiterte Steuerungen sind unten.</string>
+    <string name="rsvp_words_at_once_title">Wörter auf einmal</string>
+    <string name="rsvp_one_word">1 Wort</string>
+    <string name="rsvp_up_to_words">Bis zu %1$d</string>
+    <string name="rsvp_quick_appearance_title">Darstellung und Position</string>
+    <string name="rsvp_quick_appearance_subtitle">Design, Fokusmodus und Position der Wörter.</string>
+    <string name="rsvp_quick_tune_title">Grundeinstellungen</string>
     <string name="rsvp_min_word_time_title">Minimale Wortzeit</string>
     <string name="rsvp_min_word_time_subtitle">Harte Untergrenze für jedes angezeigte Wort.</string>
     <string name="rsvp_long_word_min_title">Minimum für lange Wörter</string>
@@ -131,7 +135,7 @@
     <string name="rsvp_adaptive_pacing_title">Automatischer Rhythmus</string>
     <string name="rsvp_adaptive_pacing_subtitle">Passt Satzübergänge und Satzenden an. Die Leseunterstützung funktioniert unabhängig davon.</string>
     <string name="rsvp_display_title">Anzeige</string>
-    <string name="rsvp_display_subtitle">Beeinflusst nur die Schnellleseansicht.</string>
+    <string name="rsvp_display_subtitle">Texthelligkeit, Hilfslinien und Buchstabenhervorhebung.</string>
     <string name="rsvp_speed_limits_title">Geschwindigkeitsgrenzen</string>
     <string name="rsvp_speed_limits_enabled">Extreme Geschwindigkeiten aktiviert</string>
     <string name="rsvp_speed_limits_disabled">Extreme Geschwindigkeiten aus</string>
@@ -139,12 +143,12 @@
     <string name="rsvp_unlock_extreme_speeds_subtitle">Erlaubt bis %1$d ms (kann unlesbar werden).</string>
     <string name="rsvp_unlock_extreme_speeds_subtitle_long">Erlaubt sehr hohe Geschwindigkeiten (kann schnell unlesbar werden).</string>
     <string name="rsvp_readability_floors_title">Mindestanzeigezeiten</string>
-    <string name="rsvp_readability_floors_summary">Schwelle %1$d Zeichen | Aufteilung +%2$d ms</string>
+    <string name="rsvp_readability_floors_summary">Schwelle %1$d Zeichen · Aufteilung +%2$d ms</string>
     <string name="rsvp_long_word_threshold_title">Schwelle für lange Wörter</string>
     <string name="rsvp_split_word_pause_title">Pause zwischen Segmenten</string>
     <string name="rsvp_split_word_pause_subtitle">Extra Zeit zwischen Segmenten langer Wörter.</string>
     <string name="rsvp_punctuation_pauses_title">Interpunktionspausen</string>
-    <string name="rsvp_punctuation_pauses_summary">Atmung %1$s | Komma %2$d ms | Punkt %3$d ms | Absatz %4$d ms | Seite %5$s</string>
+    <string name="rsvp_punctuation_pauses_summary">Atmung %1$s · Komma %2$d ms · Punkt %3$d ms · Absatz %4$d ms · Seite %5$s</string>
     <string name="rsvp_punctuation_comma">Komma</string>
     <string name="rsvp_punctuation_dash">Gedankenstrich</string>
     <string name="rsvp_punctuation_semicolon">Semikolon</string>
@@ -154,18 +158,18 @@
     <string name="rsvp_punctuation_paragraph">Absatz</string>
     <string name="rsvp_punctuation_page_break_title">Seitenumbruch</string>
     <string name="rsvp_punctuation_page_break_subtitle">Leere Haltezeit an Seiten- und Szenengrenzen.</string>
-    <string name="rsvp_pause_scaling_title">Pausenskalierung</string>
-    <string name="rsvp_pause_scaling_summary">Exponent %1$s | Minimum %2$s</string>
+    <string name="rsvp_pause_scaling_title">Pausen bei höherem Tempo</string>
+    <string name="rsvp_pause_scaling_summary">Exponent %1$s · Minimum %2$s</string>
     <string name="rsvp_scale_exponent_title">Skalierungs-Exponent</string>
     <string name="rsvp_scale_exponent_subtitle">Komprimiert Pausen bei hoher Geschwindigkeit (Grenzen bleiben).</string>
     <string name="rsvp_minimum_scale_title">Minimale Skalierung</string>
     <string name="rsvp_minimum_scale_subtitle">Verhindert, dass Pausen bei extremen Geschwindigkeiten verschwinden.</string>
-    <string name="rsvp_context_shaping_title">Kontextanpassung</string>
-    <string name="rsvp_context_shaping_summary">Klammern %1$s | Dialog %2$s</string>
+    <string name="rsvp_context_shaping_title">Dialoge und Einschübe</string>
+    <string name="rsvp_context_shaping_summary">Klammern %1$s · Dialog %2$s</string>
     <string name="rsvp_parentheticals_title">Klammern</string>
     <string name="rsvp_dialogue_pace_title">Dialogtempo</string>
     <string name="rsvp_rhythm_title">Rhythmus</string>
-    <string name="rsvp_rhythm_summary">Stabilität %1$s | Klausel %2$s | Trennung %3$s</string>
+    <string name="rsvp_rhythm_summary">Stabilität %1$s · Klausel %2$s · Trennung %3$s</string>
     <string name="rsvp_stability_title">Stabilität</string>
     <string name="rsvp_stability_subtitle">Höher = reaktionsschneller; niedriger = gleichmäßiger Takt.</string>
     <string name="rsvp_clause_pacing_title">Klausel-Tempo</string>
@@ -174,8 +178,8 @@
     <string name="rsvp_clause_strength_subtitle">Zusatzzeit am Klauselanfang (nur mit Klausel-Tempo).</string>
     <string name="rsvp_phrase_chunking_title">Phrasen-Bündelung</string>
     <string name="rsvp_phrase_chunking_subtitle">Zeigt kurze 2-Wort-Einheiten, um Flackern zu reduzieren.</string>
-    <string name="rsvp_display_details_title">Anzeigedetails</string>
-    <string name="rsvp_display_details_summary">%1$s | %2$s | Bias %3$s/%4$s</string>
+    <string name="rsvp_display_details_title">Schrift und Position</string>
+    <string name="rsvp_display_details_summary">%1$s · %2$s · Bias %3$s/%4$s</string>
     <string name="rsvp_font_title">Schriftart</string>
     <string name="rsvp_weight_title">Gewicht</string>
     <string name="rsvp_font_family_inter">Serifenlos 1</string>
@@ -186,7 +190,6 @@
     <string name="rsvp_vertical_position_title">Vertikale Position</string>
     <string name="rsvp_left_bias_title">Linksneigung</string>
     <string name="rsvp_profile_title">Schnelllesen-Profil</string>
-    <string name="rsvp_profile_label">Profil</string>
     <string name="rsvp_profile_custom">Benutzerdefiniert</string>
     <string name="rsvp_profile_unsaved_tweaks">Ungespeicherte Anpassungen</string>
     <string name="rsvp_profile_saved_profile">Gespeichertes Profil</string>
@@ -214,10 +217,12 @@
     <string name="blink_mode_adaptive">Ein</string>
     <string name="blink_mode_subtle_description">Dimmt das Wort kurz beim Wechsel. Wiederholte Wörter erhalten eine kurze Leerphase; der Kontext bleibt stabil.</string>
 
+    <string name="settings_on">Ein</string>
+    <string name="settings_off">Aus</string>
     <string name="settings_title">Einstellungen</string>
     <string name="settings_language_title">Sprache</string>
     <string name="settings_language_system_default">Systemstandard</string>
-    <string name="settings_rsvp_subtitle">Geschwindigkeit, Timing, Lesbarkeit, Schnelllesen-Typografie</string>
+    <string name="settings_rsvp_subtitle">Tempo, Wörter pro Anzeige und Leserhythmus</string>
     <string name="settings_reset_defaults">Auf Standard zurücksetzen</string>
     <string name="settings_advanced_title">Erweiterte Einstellungen</string>
     <string name="settings_advanced_subtitle">Alle Regler, nach Bereichen gruppiert.</string>
@@ -273,9 +278,7 @@
     <string name="reader_image_hold_to_view">Zum Anzeigen gedrückt halten</string>
     <string name="reader_image_viewer_hint">Zum Zoomen zusammenziehen. Zum Verschieben ziehen. Doppeltippen zum Zurücksetzen.</string>
     <string name="rsvp_reading_speed_title">Lesegeschwindigkeit</string>
-    <string name="rsvp_reading_speed_subtitle">Links langsamer, rechts schneller.</string>
     <string name="rsvp_reading_speed_details_subtitle">Nur das Gesamttempo. Profile formen weiterhin Pausen und Kadenz.</string>
-    <string name="rsvp_reading_speed_summary">Lesegeschwindigkeit: %1$s • %2$d/100</string>
     <string name="rsvp_reading_speed_indicator">%1$s • %2$d/100</string>
     <string name="rsvp_speed_band_very_slow">Sehr langsam</string>
     <string name="rsvp_speed_band_slow">Langsam</string>
@@ -319,8 +322,6 @@
     <string name="rsvp_punctuation_landing_title">Interpunktionslandung</string>
     <string name="rsvp_punctuation_landing_subtitle">Fügt nach starker Interpunktion einen kleinen Haltemoment hinzu, damit Stopps und Satzwendungen nicht abgeschnitten wirken.</string>
     <string name="rsvp_phrase_chunk_size_title">Max. Wörter pro Chunk</string>
-    <string name="rsvp_phrase_chunk_size_subtitle">Begrenzt Phrasen-Chunks auf 2 oder 3 Wörter, wenn der Text natürlich gelesen wird.</string>
-    <string name="format_words">%1$d Wörter</string>
     <string name="rsvp_profile_narrative">Erzählung</string>
     <string name="rsvp_profile_narrative_description">Ausdrucksvolles Erzählen mit sanfter Betonung und Dialogen</string>
     <string name="rsvp_profile_focus">Fokus</string>
@@ -369,13 +370,13 @@
     <string name="starting_tutorial_rsvp_playback_title">RSVP pausieren und schrittweise lesen</string>
     <string name="starting_tutorial_rsvp_playback_body">Tippe auf den RSVP-Bildschirm, um zu pausieren oder fortzusetzen. Wenn die Wiedergabesteuerung offen ist, nutzt du die mittlere Taste für Wiedergabe/Pause und die Seitentasten für einzelne Frames vor oder zurück.</string>
     <string name="starting_tutorial_rsvp_topbar_title">RSVP-Werkzeuge öffnen</string>
-    <string name="starting_tutorial_rsvp_topbar_body">Wenn RSVP pausiert ist, öffnet diese Einstellungstaste Schnellsteuerungen für Design, Fokusmodus, Tempo, Textgröße und das vollständige RSVP-Tuning.</string>
+    <string name="starting_tutorial_rsvp_topbar_body">Pausiere das Lesen und öffne die Schnelleinstellungen, um Tempo oder Textgröße zu ändern.</string>
     <string name="starting_tutorial_rsvp_gestures_title">RSVP-Gesten verwenden</string>
     <string name="starting_tutorial_rsvp_gestures_body">Nutze Gesten direkt in der RSVP-Ansicht. Wische nach oben oder unten, um WPM zu ändern, und nach links oder rechts, um durch die Sitzung zu springen.</string>
     <string name="starting_tutorial_rsvp_exit_title">RSVP-Modus verlassen</string>
     <string name="starting_tutorial_rsvp_exit_body">Um RSVP zu verlassen, halte den Bildschirm länger gedrückt oder tippe oben rechts auf X. Ein langer Druck sollte sich wie ein kurzer Druck mit Loslassen anfühlen, nicht wie ein Ziehen.</string>
-    <string name="starting_tutorial_rsvp_settings_title">Erweiterte RSVP-Einstellungen öffnen</string>
-    <string name="starting_tutorial_rsvp_settings_body">Öffnet den tieferen RSVP-Einstellungsbildschirm, in dem du Timing, Typografie, Profile und Lesbarkeitsverhalten der Wiedergabe feinabstimmen kannst.</string>
+    <string name="starting_tutorial_rsvp_settings_title">RSVP-Einstellungen öffnen</string>
+    <string name="starting_tutorial_rsvp_settings_body">Wähle die Anzahl der Wörter pro Anzeige, passe die Lesehilfe an oder probiere den Leserhythmus aus.</string>
     <string name="starting_tutorial_hint_scrub">Links/rechts wischen</string>
     <string name="starting_tutorial_hint_tempo">Hoch/runter WPM</string>
     <string name="starting_tutorial_hint_hold_exit">Lange halten zum Beenden</string>
@@ -396,8 +397,8 @@
     <string name="rsvp_positioning_grid_snap_title">Einraststärke</string>
     <string name="rsvp_positioning_grid_snap_subtitle">Wie stark die Position zu den Rasterlinien gezogen wird.</string>
     <string name="rsvp_positioning_grid_snap_value">%1$d%%</string>
-    <string name="rsvp_comprehension_title">Textverständnis</string>
-    <string name="rsvp_comprehension_subtitle">Peripherer Kontext, natürliche Phraseneinheiten und leichteres erneutes Lesen.</string>
+    <string name="rsvp_comprehension_title">Erneutes Lesen und Kontext</string>
+    <string name="rsvp_comprehension_subtitle">Wörter im Umfeld anzeigen oder beim Wiederholen langsamer lesen.</string>
     <string name="rsvp_context_assist_title">Kontexthilfe</string>
     <string name="rsvp_context_assist_off">Aus</string>
     <string name="rsvp_context_assist_previous">Vorherige Wörter</string>
@@ -432,7 +433,7 @@
     <string name="reader_start_timed_reading_action">%1$s ab dem Fokuswort starten</string>
     <string name="bionic_quick_settings_title">Bionisches Lesen</string>
     <string name="bionic_settings_title">Bionisches Lesen</string>
-    <string name="settings_bionic_subtitle">Lesebereich, Fixierung und bewegter Fokus</string>
+    <string name="settings_bionic_subtitle">Fette Wortanfänge und wandernde Markierung</string>
     <string name="bionic_experimental_label">EXPERIMENTELL</string>
     <string name="bionic_settings_explanation">Beim bionischen Lesen bleibt ein stabiler Textblock auf dem Bildschirm, der Anfang jedes Wortes wird fett dargestellt und eine nach RSVP getaktete Hervorhebung bewegt sich durch den Abschnitt.</string>
     <string name="bionic_uses_rsvp_timing">Wiedergabegeschwindigkeit, Wortgruppierung, Satzzeichenpausen und adaptives Tempo werden aus deinen RSVP-Einstellungen übernommen.</string>
@@ -635,7 +636,7 @@
     <string name="rsvp_context_assist_clause_description">Zeigt umgebende Wörter des aktuellen Teilsatzes, soweit Platz ist. Das Hauptwort bleibt fest. Pausiere, um den Teilsatz anzusehen.</string>
     <string name="rsvp_context_assist_off_description">Zeigt nur den Hauptlesetext.</string>
     <string name="rsvp_difficult_word_support_title">Leseunterstützung</string>
-    <string name="rsvp_difficult_word_support_subtitle">Mehr Zeit für Wörter und Phrasen; bei Englisch zählt auch die Vertrautheit mit Wörtern.</string>
+    <string name="rsvp_difficult_word_support_subtitle">Lass dir für schwierige Wörter und Wortgruppen mehr Zeit.</string>
     <string name="rsvp_word_parts_title">Wortteil-Hilfe</string>
     <string name="rsvp_word_parts_subtitle">Hebt Teile ausgewählter langer englischer Wörter nacheinander hervor. Die zusätzliche Zeit wird separat eingestellt.</string>
     <string name="rsvp_reading_support_off">Aus</string>

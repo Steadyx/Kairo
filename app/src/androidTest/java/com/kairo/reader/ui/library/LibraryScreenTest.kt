@@ -1,10 +1,13 @@
 package com.kairo.reader.ui.library
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -27,11 +31,15 @@ import com.kairo.reader.core.model.BookmarkItem
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.EditSavedAnnotationRequest
 import com.kairo.reader.core.model.HighlightColor
+import com.kairo.reader.core.model.ReadingSessionItem
 import com.kairo.reader.core.model.SavedAnnotation
 import com.kairo.reader.core.model.SavedAnnotationItem
 import com.kairo.reader.core.model.SavedAnnotationKind
 import com.kairo.reader.data.books.TextImportRequest
+import com.kairo.reader.ui.navigation.rememberLibraryMomentum
 import com.kairo.reader.ui.theme.KairoTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +58,54 @@ class LibraryScreenTest {
             chapters = listOf(Chapter(index = 0, title = "Chapter 1", htmlContent = "", plainText = "")),
             coverImage = null,
         )
+
+    @Test
+    fun importOverlayOnlyAppearsIfTheImportLastsUntilTheFirstProgressUpdate() {
+        val state = mutableStateOf(ImportUiState(isImporting = true, fileName = "Novel.epub"))
+        composeRule.setContent {
+            KairoTheme { ImportProgressOverlay(state.value) }
+        }
+        val title = composeRule.onNodeWithText(composeRule.activity.getString(R.string.import_status_title))
+        title.assertDoesNotExist()
+        composeRule.runOnIdle { state.value = state.value.copy(progress = 0.08f) }
+        title.assertIsDisplayed()
+        composeRule.onNodeWithText("Novel.epub").assertIsDisplayed()
+        composeRule.runOnIdle { state.value = ImportUiState() }
+        title.assertDoesNotExist()
+    }
+
+    @Test
+    fun importHintsGiveWayToReadingProgressAfterAddingABook() {
+        val books = mutableStateOf(emptyList<Book>())
+        composeRule.setContent {
+            KairoTheme {
+                LibraryScreen(
+                    books = books.value,
+                    bookmarks = emptyList(),
+                    bookProgress = mapOf(sampleBook.id.value to LibraryBookProgress(42, 15)),
+                    onOpen = {}, onOpenBookmark = { _, _, _ -> }, onDeleteBookmark = {},
+                    onDeleteBookmarksForBook = {}, onImportFile = {}, onImportUrl = {},
+                    onSettings = {}, onSetCompleted = { _, _ -> }, onDelete = {},
+                )
+            }
+        }
+        fun capture(name: String) {
+            val directory = requireNotNull(composeRule.activity.getExternalFilesDir("ui-review"))
+            val image = composeRule.onRoot().captureToImage().asAndroidBitmap()
+            java.io.File(directory, "$name.png").outputStream().use {
+                image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        val hint = composeRule.onNodeWithText(composeRule.activity.getString(R.string.library_source_book_hint))
+        hint.assertIsDisplayed()
+        capture("library-empty")
+        composeRule.runOnIdle { books.value = listOf(sampleBook) }
+        hint.assertDoesNotExist()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.library_source_link)).assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.library_percent_complete, 42), substring = true)
+            .assertIsDisplayed()
+        capture("library-reading")
+    }
 
     @Test
     fun deleteDialog_showsAndCancels() {
@@ -334,12 +390,14 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun tabsOpenSavedAndMomentumViews() {
+    fun sessionHistoryIsCollectedOnlyOnMomentumTab() {
+        val sessions = MutableStateFlow(emptyList<ReadingSessionItem>())
         composeRule.setContent {
             KairoTheme {
                 LibraryScreen(
                     books = listOf(sampleBook),
                     bookmarks = emptyList(),
+                    momentum = { rememberLibraryMomentum(sessions, 0L, Dispatchers.Default) },
                     bookProgress = emptyMap(),
                     onOpen = {},
                     onOpenBookmark = { _, _, _ -> },
@@ -354,6 +412,7 @@ class LibraryScreenTest {
             }
         }
 
+        composeRule.runOnIdle { assertEquals(0, sessions.subscriptionCount.value) }
         composeRule.onNodeWithText(
             composeRule.activity.getString(R.string.library_tab_saved),
         ).performClick()
@@ -361,15 +420,24 @@ class LibraryScreenTest {
             composeRule.activity.getString(R.string.saved_title),
         ).assertIsDisplayed()
 
+        composeRule.runOnIdle { assertEquals(0, sessions.subscriptionCount.value) }
         composeRule.onNodeWithText(
             composeRule.activity.getString(R.string.library_tab_momentum),
         ).performClick()
-        composeRule.onNodeWithText(
-            composeRule.activity.getString(R.string.momentum_this_week),
-        ).assertIsDisplayed()
+        val summaryTitle = composeRule.activity.getString(R.string.momentum_this_week)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText(summaryTitle).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(summaryTitle).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(1, sessions.subscriptionCount.value) }
         composeRule.onNodeWithText(
             composeRule.activity.getString(R.string.momentum_stored_locally),
         ).assertIsDisplayed()
+
+        composeRule.onNodeWithText(
+            composeRule.activity.getString(R.string.library_tab_books),
+        ).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { sessions.subscriptionCount.value == 0 }
     }
 
     @Test

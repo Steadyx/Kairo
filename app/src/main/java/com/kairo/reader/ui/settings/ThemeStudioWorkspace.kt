@@ -2,19 +2,22 @@
 
 package com.kairo.reader.ui.settings
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryScrollableTabRow
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +45,7 @@ internal enum class ThemeStudioSection(val titleRes: Int) {
 @Composable
 internal fun ThemeStudioWorkspace(
     modifier: Modifier,
+    expanded: Boolean,
     section: ThemeStudioSection,
     state: ThemeStudioState,
     onSectionChange: (ThemeStudioSection) -> Unit,
@@ -65,20 +69,34 @@ internal fun ThemeStudioWorkspace(
             }
         }
     }
-    BoxWithConstraints(modifier) {
-        val previewWidth = maxWidth * 0.4f
-        val previewHeight = minOf(maxHeight * 0.40f, 244.dp)
-        if (maxWidth >= 640.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(16.dp)) {
-                Column(Modifier.width(previewWidth).verticalScroll(rememberScrollState())) { preview() }
-                Column(Modifier.weight(1f)) { movableControls(this) }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val wide = maxWidth >= 640.dp
+        val fraction by animateFloatAsState(
+            when {
+                expanded -> 1f
+                wide -> 0.52f
+                maxHeight < 480.dp -> 0.32f
+                else -> 0.42f
+            }
+        )
+        val pane: @Composable () -> Unit = {
+            Surface(
+                shape = if (wide) RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp) else RoundedCornerShape(28.dp, 28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column { movableControls(this) }
+            }
+        }
+        if (wide) {
+            Row {
+                Column(Modifier.fillMaxWidth(fraction)) { preview() }
+                if (fraction < 1f) pane()
             }
         } else {
             Column {
-                Column(Modifier.fillMaxWidth().height(previewHeight).verticalScroll(rememberScrollState()).padding(12.dp)) {
-                    preview()
-                }
-                movableControls(this)
+                Column(Modifier.fillMaxHeight(fraction)) { preview() }
+                if (fraction < 1f) pane()
             }
         }
     }
@@ -93,12 +111,11 @@ private fun ColumnScope.StudioControls(
     controls: @Composable ColumnScope.(ThemeStudioDraft) -> Unit,
 ) {
     val revision = state.revision
-    val draft = state.draft
+    val draft = state.settledDraft
     key(revision) {
-        SecondaryScrollableTabRow(
+        SecondaryTabRow(
             selectedTabIndex = section.ordinal,
-            edgePadding = 12.dp,
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         ) {
             ThemeStudioSection.entries.forEach { item ->
                 Tab(selected = section == item, onClick = { onSectionChange(item) }, text = { Text(stringResource(item.titleRes)) })
@@ -106,8 +123,9 @@ private fun ColumnScope.StudioControls(
         }
         stateHolder.SaveableStateProvider("${section.name}-$revision") {
             Column(
-                Modifier.weight(1f).fillMaxWidth().testTag("theme-controls").verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                Modifier.weight(1f).fillMaxWidth().testTag("theme-controls").verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (section == ThemeStudioSection.COLOURS) 6.dp else 12.dp),
             ) { controls(draft) }
         }
     }

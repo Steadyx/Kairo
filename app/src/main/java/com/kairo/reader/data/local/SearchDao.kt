@@ -23,6 +23,8 @@ interface SearchDao : ChapterTextQueries {
     )
     suspend fun searchPassageBooks(bookId: String?): List<SearchPassageBookEntity>
 
+    // Only reject all-ASCII UTF-8 text. SQLite lower() is not Kotlin's Unicode case-fold;
+    // multi-byte text (and embedded NUL, where SQLite length stops) must reach the matcher.
     @Query(
         """
         SELECT
@@ -31,6 +33,9 @@ interface SearchDao : ChapterTextQueries {
             '' AS plainText
         FROM chapters
         WHERE bookId = :bookId AND `index` > :afterChapterIndex
+          AND (:asciiNeedle IS NULL
+               OR length(CAST(plainText AS BLOB)) != length(plainText)
+               OR instr(lower(plainText), :asciiNeedle) > 0)
         ORDER BY `index`
         LIMIT :pageSize
         """,
@@ -39,17 +44,13 @@ interface SearchDao : ChapterTextQueries {
         bookId: String,
         afterChapterIndex: Int,
         pageSize: Int,
+        asciiNeedle: String?,
     ): List<SearchPassageChapterPageEntity>
 
+    // A multi-chunk read sees one consistent version, without loading other candidates.
     @Transaction
-    suspend fun searchPassageChapterPage(
-        bookId: String,
-        afterChapterIndex: Int,
-        pageSize: Int,
-    ): List<SearchPassageChapterPageEntity> =
-        searchPassageChapterMetadataPage(bookId, afterChapterIndex, pageSize).map { chapter ->
-            chapter.copy(plainText = requireNotNull(readChapterPlainText(bookId, chapter.chapterIndex)))
-        }
+    suspend fun searchPassageChapterText(bookId: String, chapterIndex: Int): String? =
+        readChapterPlainText(bookId, chapterIndex)
 
     @Query(
         """

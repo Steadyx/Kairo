@@ -2,6 +2,7 @@ package com.kairo.reader.data.books
 
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.tokenization.Tokenizer
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -34,17 +35,17 @@ class EpubLinkedChapterResolverTest {
         )
         assertEquals(listOf("notes.xhtml"), linked)
         val rewriter = EpubContentRewriter()
-        val builder = EpubChapterBuilder(rewriter, EpubNavigationClassifier(rewriter))
+        val builder = EpubChapterBuilder(rewriter, EpubNavigationClassifier(rewriter), TestDispatchers.default)
         assertThrows(IllegalArgumentException::class.java) {
-            builder.buildWithResult(
-                zipTextEntries = mapOf("chapter.xhtml" to source.toByteArray()),
-                imageRelativePathByEpubPathLower = emptyMap(),
-                preferredChapterPathsLower = listOf("chapter.xhtml") + linked,
-                decodedTextEntries = emptyMap(),
-                chapterImageSrcsByPathLower = emptyMap(),
-                includeZipFallback = false,
-                auxiliaryPathsLower = linked.toSet(),
-            )
+            runBlocking {
+                builder.buildWithResult(
+                    zipTextEntries = mapOf("chapter.xhtml" to source.toByteArray()),
+                    imageRelativePathByEpubPathLower = emptyMap(),
+                    preferredChapterPathsLower = listOf("chapter.xhtml") + linked,
+                    includeZipFallback = false,
+                    auxiliaryPathsLower = linked.toSet(),
+                )
+            }
         }
     }
 
@@ -71,7 +72,7 @@ class EpubLinkedChapterResolverTest {
             readingPaths = listOf("book/chapter.xhtml"),
             manifestPaths = setOf("book/chapter.xhtml", "book/notes.xhtml"),
             navigationHrefs = listOf("book" to "notes.xhtml#one"),
-            readHtml = { "<p>Content</p>" },
+            readHtml = { error("All manifest documents are already accounted for") },
             contentRewriter = EpubContentRewriter(),
         )
         assertEquals(listOf("book/notes.xhtml"), linked)

@@ -51,7 +51,8 @@ internal object DocxParserEngine {
                 writeImage(target.substringAfterLast('/'), bytes)
             }
 
-        val body = document.documentElement.descendantsNamed("body").firstOrNull()
+        val body = document.documentElement.firstDirectChildNamed("body")
+            ?: document.documentElement.descendantsNamed("body").firstOrNull()
             ?: throw IllegalArgumentException("DOCX document body is missing")
         val blocks = readBodyBlocks(body, styles, ::resolveImage)
         require(blocks.any { block -> block.plainText.isNotBlank() || block.imagePaths.isNotEmpty() }) {
@@ -257,7 +258,11 @@ private class DocxMarkupRenderer(private val resolveImage: (relationshipId: Stri
         val tag = if (kind == DocxBlockKind.HEADING || kind == DocxBlockKind.TITLE) "h2" else "p"
         val prefix = if (paragraph.descendantsNamed("numPr").isNotEmpty()) "&#8226; " else ""
         val html = "<$tag>$prefix$inlineHtml</$tag>"
-        val plainText = contentRewriter.extractPlainText(html)
+        val plainText = if ('<' in inlineHtml) {
+            contentRewriter.extractPlainText(html)
+        } else {
+            contentRewriter.normalizePlainText(prefix + inlineHtml)
+        }
         if (plainText.isBlank() && imagePaths.isEmpty()) return null
         return DocxBlock(html = html, plainText = plainText, imagePaths = imagePaths, kind = kind)
     }

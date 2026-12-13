@@ -62,9 +62,9 @@ internal object TextFileParserEngine {
         dirty.select(REMOVABLE_ELEMENTS).remove()
         val clean = Cleaner(HTML_SAFELIST).clean(dirty)
         val body = requireNotNull(clean.body()) { "HTML file has no readable body" }
-        val plainText = body.clone().toReadablePlainText()
-        require(plainText.isNotBlank()) { "No readable text found in HTML file" }
         val safeHtml = body.html().trim()
+        val plainText = body.toReadablePlainText()
+        require(plainText.isNotBlank()) { "No readable text found in HTML file" }
 
         return Book(
             id = request.bookId,
@@ -85,14 +85,14 @@ internal object TextFileParserEngine {
     }
 
     private fun Element.toReadablePlainText(): String {
-        select("br").append("\n")
+        select("br").forEach { it.appendText("\n") }
         select(BLOCK_ELEMENTS).forEach { element ->
-            element.prepend("\n")
-            element.append("\n")
+            element.prependText("\n")
+            element.appendText("\n")
         }
         return wholeText()
             .replace(NON_BREAKING_SPACE, ' ')
-            .replace(HORIZONTAL_WHITESPACE, " ")
+            .replace(REDUNDANT_HORIZONTAL_WHITESPACE, " ")
             .replace(EXCESS_NEWLINES, "\n\n")
             .trim()
     }
@@ -122,7 +122,6 @@ internal object TextFileParserEngine {
         "address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, " +
             "h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, table, " +
             "tbody, td, tfoot, th, thead, tr, ul"
-    private val HORIZONTAL_WHITESPACE = Regex("[\\t\\x0B\\f ]+")
     private val EXCESS_NEWLINES = Regex("\\n\\s*\\n(?:\\s*\\n)+")
     private val HTML_SAFELIST =
         Safelist.relaxed()

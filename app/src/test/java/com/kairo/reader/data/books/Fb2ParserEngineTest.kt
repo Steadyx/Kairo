@@ -13,6 +13,20 @@ import org.junit.Test
 
 class Fb2ParserEngineTest {
     @Test
+    fun parseKeepsReaderTextInSyncWithNestedMarkup() {
+        val xml = """
+            <FictionBook><body><section>
+              <title><p>A &amp; B</p></title><p>One <emphasis>two</emphasis> &lt;three&gt;</p>
+              <empty-line/><section><poem><stanza><v>Four</v><v>Five</v></stanza></poem></section>
+            </section></body></FictionBook>
+        """.trimIndent()
+        val chapter = Fb2ParserEngine.parse(request("novel.fb2", "fb2", xml.toByteArray())).chapters.single()
+
+        assertEquals("A & B\n\nOne two <three>\n\nFour\n\nFive", chapter.plainText)
+        assertEquals(EpubContentRewriter().extractPlainText(chapter.htmlContent), chapter.plainText)
+    }
+
+    @Test
     fun parsePreservesImageOnlySectionsBetweenTextChapters() {
         val xml = """
             <FictionBook xmlns:l="http://www.w3.org/1999/xlink"><body>

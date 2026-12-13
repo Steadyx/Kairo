@@ -11,6 +11,14 @@ import org.junit.Test
 
 class RsvpOrpTextTest {
     @Test
+    fun singleWordPivotAvoidsInternalSeparators() {
+        for (text in listOf("p.m", "9:30", "3.14", "we’re", "U.S")) {
+            val content = buildOrpTextContent(listOf(Token(text, TokenType.WORD)))
+            assertTrue(text, text[content.pivotPosition].isLetterOrDigit())
+        }
+    }
+
+    @Test
     fun multiWordChunkPivotNeverFallsOnWhitespace() {
         val content =
             buildOrpTextContent(

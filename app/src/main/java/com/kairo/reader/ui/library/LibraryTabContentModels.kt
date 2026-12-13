@@ -3,7 +3,6 @@ package com.kairo.reader.ui.library
 import com.kairo.reader.core.export.NoteExportScope
 import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.BookmarkItem
-import com.kairo.reader.core.model.ReadingMomentum
 import com.kairo.reader.core.model.SavedAnnotationItem
 
 data class LibraryTabContentState(
@@ -11,7 +10,6 @@ data class LibraryTabContentState(
     val books: List<Book>,
     val bookmarks: List<BookmarkItem>,
     val annotations: List<SavedAnnotationItem>,
-    val momentum: ReadingMomentum,
     val weeklyGoalMinutes: Int,
     val bookFilter: LibraryBookFilter,
     val savedFilter: SavedFilter,

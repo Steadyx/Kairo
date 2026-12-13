@@ -24,7 +24,8 @@ import org.junit.runner.RunWith
 class RsvpExpressivePlaybackDeviceTest {
     @Test
     fun authoredStressAndContextualThoughtsReachTheDisplayWithoutLosingWords() {
-        val text = "I want that one. I said Tuesday, then waited before opening the door."
+        val text = "I want that one. I said Tuesday, then waited before opening the door. " +
+            "At 9:30 p.m. we left the café. She carried the two heavy boxes across the narrow wooden bridge."
         val tokens = Tokenizer().tokenize(Chapter(0, null, "<p>${text.replace("Tuesday", "<em>Tuesday</em>")}</p>", text))
         val options = RsvpGenerationOptions(RsvpLanguagePolicy.ENGLISH)
         val config = RsvpProfile.NARRATIVE.defaultConfig().copy(
@@ -56,6 +57,15 @@ class RsvpExpressivePlaybackDeviceTest {
             assertEquals(0, that.phraseStartTokenIndex)
             val before = played.first { frame -> frame.tokens.any { it.text == "before" } }
             assertEquals(tokens.indexOfFirst { it.text == "before" }, before.phraseStartTokenIndex)
+            val clock = played.single { frame -> frame.tokens.any { it.text == "9:30" } }
+            assertEquals(0L, clock.punctuationHoldMs)
+            val time = played.single { frame -> frame.tokens.any { it.text == "p.m" } }
+            assertEquals(clock.phraseStartTokenIndex, time.phraseStartTokenIndex)
+            assertEquals(0L, time.punctuationHoldMs)
+            assertTrue(played.any { frame -> frame.tokens.any { it.text == "café" } })
+            val landing = played.single { frame -> frame.tokens.any { it.text == "boxes" } }
+            assertTrue(landing.endsPhrase)
+            assertEquals(tokens.indexOfFirst { it.text == "across" }, landing.displayOriginalEndExclusive)
             val accent = played.first { frame -> frame.tokens.any { it.authorEmphasis } }
             val neutral = ComprehensionRsvpEngine().generateFrames(tokens.map { it.copy(authorEmphasis = false) }, 0, config, options)
                 .first { it.originalTokenIndex == accent.originalTokenIndex }

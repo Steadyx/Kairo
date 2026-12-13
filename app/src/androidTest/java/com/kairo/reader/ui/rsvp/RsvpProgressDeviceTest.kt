@@ -99,6 +99,11 @@ class RsvpProgressDeviceTest {
         restoration.emulateSavedInstanceStateRestore()
         awaitLoaded(fixture, 2)
         assertProgress(0.76f)
+        assertPosition(76)
+        click(R.string.content_desc_settings)
+        rule.onNodeWithText(rule.activity.getString(R.string.rsvp_quick_settings_title)).assertIsDisplayed()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        assertPosition(76)
 
         rule.runOnIdle {
             fixture.state = fixture.state.copy(

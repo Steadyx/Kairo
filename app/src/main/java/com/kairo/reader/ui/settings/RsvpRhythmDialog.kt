@@ -3,14 +3,21 @@ package com.kairo.reader.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,12 +31,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -45,6 +50,7 @@ import com.kairo.reader.core.rsvp.RsvpLanguagePolicy
 import com.kairo.reader.core.rsvp.RsvpRhythmAspect
 import com.kairo.reader.core.rsvp.RsvpRhythmChoice
 import com.kairo.reader.core.rsvp.applyRsvpRhythmChoices
+import com.kairo.reader.core.rsvp.savedRhythmChoice
 import com.kairo.reader.core.rsvp.scaledFrameDurationMs
 import com.kairo.reader.core.tokenization.Tokenizer
 import com.kairo.reader.ui.rsvp.DEFAULT_SEPARATION_REFRESH_RATE
@@ -69,11 +75,12 @@ internal fun RsvpRhythmDialog(
     onApply: (List<RsvpRhythmChoice>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var savedChoices by rememberSaveable { mutableStateOf(List(RsvpRhythmAspect.entries.size) { RsvpRhythmChoice.KEEP.name }) }
+    var draftNames by rememberSaveable { mutableStateOf(List(RsvpRhythmAspect.entries.size) { RsvpRhythmChoice.KEEP.name }) }
     val choices = RsvpRhythmAspect.entries.map { aspect ->
-        savedChoices.getOrNull(aspect.ordinal)?.let(RsvpRhythmChoice::valueOf) ?: RsvpRhythmChoice.KEEP
+        draftNames.getOrNull(aspect.ordinal)?.let(RsvpRhythmChoice::valueOf) ?: RsvpRhythmChoice.KEEP
     }
-    val config = applyRsvpRhythmChoices(state.config.withLiveTempo(state.tempoMsPerWord), choices)
+    val baseConfig = state.config.withLiveTempo(state.tempoMsPerWord)
+    val config = applyRsvpRhythmChoices(baseConfig, choices)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.rsvp_rhythm_calibration_title)) },
@@ -84,15 +91,17 @@ internal fun RsvpRhythmDialog(
             ) {
                 Text(stringResource(R.string.rsvp_rhythm_instructions), style = MaterialTheme.typography.bodySmall)
                 RsvpRhythmAspect.entries.forEach { aspect ->
-                    RsvpRhythmChoiceRow(aspect, choices[aspect.ordinal]) { choice ->
-                        savedChoices = choices.mapIndexed { index, current -> (if (index == aspect.ordinal) choice else current).name }
+                    val saved = remember(state.config, aspect) { savedRhythmChoice(state.config, aspect) }
+                    RsvpRhythmChoiceRow(aspect, saved, choices[aspect.ordinal]) { choice ->
+                        val edit = if (choice == saved) RsvpRhythmChoice.KEEP else choice
+                        draftNames = choices.mapIndexed { index, current -> (if (index == aspect.ordinal) edit else current).name }
                     }
                 }
                 RsvpRhythmPreviewControls(state, config)
             }
         },
         confirmButton = {
-            Button(onClick = { onApply(choices) }) { Text(stringResource(R.string.rsvp_rhythm_apply)) }
+            Button(enabled = config != baseConfig, onClick = { onApply(choices) }) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
@@ -101,9 +110,11 @@ internal fun RsvpRhythmDialog(
 @Composable
 private fun RsvpRhythmChoiceRow(
     aspect: RsvpRhythmAspect,
-    selected: RsvpRhythmChoice,
+    saved: RsvpRhythmChoice,
+    draft: RsvpRhythmChoice,
     onChoose: (RsvpRhythmChoice) -> Unit,
 ) {
+    val selected = if (draft == RsvpRhythmChoice.KEEP) saved else draft
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(aspectTitle(aspect)), style = MaterialTheme.typography.titleSmall)
         Text(
@@ -112,12 +123,12 @@ private fun RsvpRhythmChoiceRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RsvpRhythmChoice.entries.forEach { choice ->
-                FilterChip(
+            for (choice in RsvpRhythmChoice.entries) {
+                if (choice == RsvpRhythmChoice.KEEP && saved != RsvpRhythmChoice.KEEP) continue
+                RsvpChoiceChip(
                     selected = selected == choice,
                     onClick = { onChoose(choice) },
                     label = { Text(stringResource(choiceTitle(aspect, choice))) },
-                    modifier = Modifier.semantics { role = Role.RadioButton },
                 )
             }
         }
@@ -125,9 +136,10 @@ private fun RsvpRhythmChoiceRow(
 }
 
 @Composable
-private fun RsvpRhythmPreviewControls(
+internal fun RsvpRhythmPreviewControls(
     state: RsvpSettingsState,
     config: RsvpConfig,
+    estimatedPace: String? = null,
 ) {
     var previewVisible by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
@@ -155,16 +167,30 @@ private fun RsvpRhythmPreviewControls(
             onFinished = { playing = false },
         )
     }
-    TextButton(onClick = {
-        if (playing) {
-            playing = false
-        } else {
-            previewVisible = true
-            playing = true
-            request++
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (estimatedPace != null) {
+            Text(estimatedPace, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }) {
-        Text(stringResource(if (playing) R.string.rsvp_rhythm_stop else R.string.rsvp_rhythm_preview))
+        FilledTonalButton(
+            onClick = {
+                if (playing) {
+                    playing = false
+                    previewVisible = false
+                } else {
+                    previewVisible = true
+                    playing = true
+                    request++
+                }
+            },
+        ) {
+            Icon(if (playing) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(if (playing) R.string.rsvp_rhythm_stop else R.string.rsvp_rhythm_preview))
+        }
     }
 }
 
@@ -247,7 +273,7 @@ private fun aspectDescription(aspect: RsvpRhythmAspect): Int = when (aspect) {
 }
 
 private fun choiceTitle(aspect: RsvpRhythmAspect, choice: RsvpRhythmChoice): Int = when (choice) {
-    RsvpRhythmChoice.KEEP -> R.string.rsvp_rhythm_current
+    RsvpRhythmChoice.KEEP -> R.string.rsvp_profile_custom
     RsvpRhythmChoice.GENTLE -> when (aspect) {
         RsvpRhythmAspect.LANDINGS -> R.string.rsvp_rhythm_light
         RsvpRhythmAspect.VARIATION -> R.string.rsvp_rhythm_subtle

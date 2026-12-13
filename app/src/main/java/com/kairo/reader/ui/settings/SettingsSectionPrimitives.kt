@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -105,23 +106,15 @@ internal fun DeferredIntegerSliderRow(
 @Composable
 internal fun SettingsCard(
     title: String,
-    subtitle: String? = null,
     content: @Composable () -> Unit,
 ) {
     Surface(
-        shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.settingsSearchTarget(title).fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             Spacer(modifier = Modifier.height(6.dp))
             content()
         }
@@ -203,15 +196,15 @@ internal fun ExpandableSettingsSection(
         if (expanded) R.string.accessibility_state_expanded else R.string.accessibility_state_collapsed,
     )
     Surface(
-        shape = MaterialTheme.shapes.largeIncreased,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier.settingsSearchTarget(title).fillMaxWidth(),
     ) {
         Column(
             modifier =
             Modifier
                 .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
-                .padding(14.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Row(
                 modifier =
@@ -225,7 +218,7 @@ internal fun ExpandableSettingsSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    Text(title, style = MaterialTheme.typography.titleMedium)
                     Text(
                         summary,
                         style = MaterialTheme.typography.bodySmall,
@@ -240,6 +233,7 @@ internal fun ExpandableSettingsSection(
                 )
             }
             if (expanded) {
+                HorizontalDivider(Modifier.padding(top = 8.dp))
                 Spacer(modifier = Modifier.height(8.dp))
                 content()
             }

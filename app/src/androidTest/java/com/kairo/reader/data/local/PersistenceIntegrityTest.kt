@@ -74,6 +74,7 @@ class PersistenceIntegrityTest {
     fun reimportPreservesDependentRowsAndCompletionStateWithoutLoadingCoverBlobs() =
         runBlocking {
             insertBook(coverImage = ByteArray(32) { 7 })
+            database.bookmarkDao().upsert(BookmarkEntity("mark", BOOK_ID, 0, 0, "passage", 1L))
             database.bookDao().setCompleted(BOOK_ID, true)
             assertTrue(database.savedAnnotationDao().upsert(annotation("saved", "passage")))
             assertTrue(database.readingSessionDao().insert(session("session")))
@@ -85,6 +86,8 @@ class PersistenceIntegrityTest {
             assertEquals(1, rowCount("saved_annotations"))
             assertEquals(1, rowCount("reading_sessions"))
             assertNull(searchSaved("passage").single().book.coverImage)
+            assertNull(database.bookmarkDao().observeWithBook().first().single().book.coverImage)
+            assertEquals(32, database.bookDao().getBooks().first().single().coverImage?.size)
         }
 
     @Test
@@ -591,6 +594,23 @@ class PersistenceIntegrityTest {
             assertEquals(7, match.matchStartCodePointOffset)
             assertEquals(2, match.matchLengthCodePoints)
             assertEquals(plainText, match.snippet)
+        }
+
+    @Test
+    fun asciiCandidateFilterRejectsOnlyDefiniteMissesAndPreservesLiteralSearch() =
+        runBlocking {
+            val texts = listOf("ascii noise", "KITE", "😀 Kİte", "ſun", "literal %_\\", "has\u0000KITE")
+            insertBookWithChapters(BOOK_ID, "Book", texts)
+            val candidates = database.searchDao().searchPassageChapterMetadataPage(BOOK_ID, -1, 20, "kite")
+            assertEquals(listOf(1, 2, 3, 5), candidates.map { it.chapterIndex })
+            assertTrue(candidates.all { it.plainText.isEmpty() })
+            for (query in listOf("kite", "sun", "%_\\", "😀", "İt")) {
+                val expected = texts.mapIndexedNotNull { index, text ->
+                    val offset = text.indexOf(query, ignoreCase = true)
+                    if (offset < 0) null else index to text.codePointCount(0, offset)
+                }
+                assertEquals(expected, searchPassages(query).map { it.chapterIndex to it.matchStartCodePointOffset })
+            }
         }
 
     @Test

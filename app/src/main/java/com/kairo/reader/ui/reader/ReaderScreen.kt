@@ -68,6 +68,7 @@ import com.kairo.reader.core.model.TimedReadingMode
 import com.kairo.reader.core.model.nearestWordIndex
 import com.kairo.reader.data.search.LibrarySearchConstraints
 import com.kairo.reader.data.search.LibrarySearchState
+import com.kairo.reader.data.search.limitSearchQuery
 import com.kairo.reader.data.search.resolveSearchResultTokenRange
 import com.kairo.reader.ui.rememberWindowContainerMetrics
 import com.kairo.reader.ui.search.LibrarySearchOverlay
@@ -625,7 +626,7 @@ fun ReaderScreen(
                 },
                 onNote = { showNoteDialog = true },
                 onSearch = {
-                    searchInitialQuery = selectedText.take(LibrarySearchConstraints.MAX_QUERY_LENGTH)
+                    searchInitialQuery = selectedText.limitSearchQuery()
                     showSearch = true
                 },
                 onCancel = {

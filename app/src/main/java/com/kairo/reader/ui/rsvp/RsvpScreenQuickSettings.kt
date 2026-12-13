@@ -8,10 +8,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,12 +20,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,14 +41,17 @@ import com.kairo.reader.R
 import com.kairo.reader.core.rsvp.RsvpSpeedControl
 import com.kairo.reader.ui.rememberWindowContainerMetrics
 import com.kairo.reader.ui.settings.BionicSettingsContent
-import com.kairo.reader.ui.settings.ContextAssistModeSelector
+import com.kairo.reader.ui.settings.ExpandableSettingsSection
 import com.kairo.reader.ui.settings.RsvpSettingsActions
 import com.kairo.reader.ui.settings.RsvpSettingsDialog
 import com.kairo.reader.ui.settings.RsvpSettingsState
 import com.kairo.reader.ui.settings.SettingsNavRow
+import com.kairo.reader.ui.settings.SettingsNavRowPresentation
+import com.kairo.reader.ui.settings.SettingsPanelHeader
 import com.kairo.reader.ui.settings.SettingsSliderRow
 import com.kairo.reader.ui.settings.SettingsSwitchRow
 import com.kairo.reader.ui.settings.ThemeSelector
+import com.kairo.reader.ui.theme.KairoTheme
 import kotlin.math.roundToInt
 
 /**
@@ -84,40 +82,49 @@ internal fun BoxScope.RsvpQuickSettingsPanel(
         exit = fadeOut(),
         modifier = Modifier.align(if (compactLandscape) Alignment.CenterEnd else Alignment.BottomCenter),
     ) {
-        Column(
-            modifier = panelModifier
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(QUICK_SETTINGS_OUTER_PADDING)
-                .widthIn(max = QUICK_SETTINGS_MAX_WIDTH)
-                .fillMaxWidth()
-                .fillMaxHeight(if (compactLandscape) 1f else QUICK_SETTINGS_HEIGHT_FRACTION)
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(MaterialTheme.colorScheme.surfaceContainer),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(modifier = Modifier.weight(1f)) { RsvpQuickSettingsHeader(context) }
-                IconButton(onClick = { runtime.showQuickSettings = false }) {
-                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.content_desc_close))
-                }
-            }
+        KairoTheme(readerTheme = context.state.uiPrefs.readerTheme) {
             Column(
-                modifier = Modifier.weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = QUICK_SETTINGS_HORIZONTAL_PADDING, vertical = QUICK_SETTINGS_VERTICAL_PADDING),
-                verticalArrangement = Arrangement.spacedBy(QUICK_SETTINGS_SPACING),
+                modifier = panelModifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(QUICK_SETTINGS_OUTER_PADDING)
+                    .widthIn(max = QUICK_SETTINGS_MAX_WIDTH)
+                    .fillMaxWidth()
+                    .fillMaxHeight(if (compactLandscape) 1f else QUICK_SETTINGS_HEIGHT_FRACTION)
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
             ) {
-                if (showModeSettings) {
-                    RsvpQuickSettingsAdvanced(context) { showModeSettings = false }
-                } else {
-                    RsvpQuickSettingsMain(
-                        context = context,
-                        speedPercent = speedPercent,
-                        onOpenModeSettings = { showModeSettings = true },
-                        settingsRowModifier = settingsRowModifier,
-                    )
+                SettingsPanelHeader(
+                    title = stringResource(
+                        when {
+                            showModeSettings -> R.string.bionic_settings_title
+                            context.presentationMode == ReadingPresentationMode.BIONIC -> R.string.bionic_quick_settings_title
+                            else -> R.string.rsvp_quick_settings_title
+                        },
+                    ),
+                    onClose = {
+                        showModeSettings = false
+                        runtime.showQuickSettings = false
+                    },
+                    onBack = if (showModeSettings) ({ showModeSettings = false }) else null,
+                )
+                val mainScroll = rememberScrollState()
+                val detailScroll = rememberScrollState()
+                Column(
+                    modifier = Modifier.weight(1f)
+                        .verticalScroll(if (showModeSettings) detailScroll else mainScroll)
+                        .padding(horizontal = QUICK_SETTINGS_HORIZONTAL_PADDING, vertical = QUICK_SETTINGS_VERTICAL_PADDING),
+                    verticalArrangement = Arrangement.spacedBy(QUICK_SETTINGS_SPACING),
+                ) {
+                    if (showModeSettings) {
+                        BionicQuickSettingsAdvancedContent(context)
+                    } else {
+                        RsvpQuickSettingsMain(
+                            context = context,
+                            speedPercent = speedPercent,
+                            onOpenModeSettings = { showModeSettings = true },
+                            settingsRowModifier = settingsRowModifier,
+                        )
+                    }
                 }
             }
         }
@@ -135,52 +142,24 @@ private fun RsvpQuickSettingsMain(
 ) {
     RsvpQuickSettingsTempoControls(context, speedPercent)
     RsvpQuickSettingsTextSizeControls(context)
-    RsvpQuickSettingsThemeAndFocus(context)
-    if (context.presentationMode != ReadingPresentationMode.BIONIC) {
-        RsvpQuickSettingsPositioningToggle(context)
-        RsvpQuickSettingsContextAssist(context)
+    RsvpQuickSettingsModeLink(context, onOpenModeSettings, settingsRowModifier)
+    if (context.presentationMode == ReadingPresentationMode.BIONIC) {
+        RsvpQuickSettingsThemeAndFocus(context)
+    } else {
+        ExpandableSettingsSection(
+            title = stringResource(R.string.rsvp_quick_appearance_title),
+            summary = stringResource(R.string.rsvp_quick_appearance_subtitle),
+        ) {
+            RsvpQuickSettingsThemeAndFocus(context)
+            RsvpQuickSettingsPositioningToggle(context)
+        }
     }
-    RsvpQuickSettingsBookmarks(
-        context = context,
-        onOpenModeSettings = onOpenModeSettings,
-        settingsRowModifier = settingsRowModifier,
-    )
+    RsvpQuickSettingsBookmarks(context)
     RsvpQuickSettingsHints()
 }
 
 @Composable
-private fun RsvpQuickSettingsContextAssist(context: RsvpUiContext) {
-    ContextAssistModeSelector(
-        selected = context.state.profile.config.contextAssistMode,
-        onSelect = { mode ->
-            context.callbacks.preferences.onRsvpConfigChange { config -> config.copy(contextAssistMode = mode) }
-        },
-    )
-}
-
-@Composable
-private fun RsvpQuickSettingsHeader(context: RsvpUiContext) {
-    Text(
-        stringResource(
-            if (context.presentationMode == ReadingPresentationMode.BIONIC) {
-                R.string.bionic_quick_settings_title
-            } else {
-                R.string.rsvp_quick_settings_title
-            }
-        ),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-}
-
-/** [settingsRowModifier] targets only the mode-settings navigation row. */
-@Suppress("ModifierParameter")
-@Composable
-private fun RsvpQuickSettingsBookmarks(
-    context: RsvpUiContext,
-    onOpenModeSettings: () -> Unit,
-    settingsRowModifier: Modifier = Modifier,
-) {
+private fun RsvpQuickSettingsBookmarks(context: RsvpUiContext) {
     val runtime = context.runtime
 
     SettingsNavRow(
@@ -196,12 +175,20 @@ private fun RsvpQuickSettingsBookmarks(
     SettingsNavRow(
         title = stringResource(R.string.reader_add_bookmark),
         subtitle = stringResource(R.string.reader_add_bookmark_subtitle),
-        icon = Icons.Default.Bookmark,
+        icon = Icons.Default.BookmarkAdd,
         showChevron = false,
         onClick = { addBookmarkNow(context) },
     )
+}
+
+@Composable
+private fun RsvpQuickSettingsModeLink(
+    context: RsvpUiContext,
+    onOpenModeSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     SettingsNavRow(
-        modifier = settingsRowModifier,
+        modifier = modifier,
         title =
         stringResource(
             if (context.presentationMode == ReadingPresentationMode.BIONIC) {
@@ -219,6 +206,7 @@ private fun RsvpQuickSettingsBookmarks(
             }
         ),
         icon = Icons.Default.Settings,
+        presentation = SettingsNavRowPresentation.PROMINENT,
         onClick = onOpenModeSettings,
     )
 }
@@ -306,14 +294,8 @@ private fun RsvpQuickSettingsTempoControls(
     val speedValueLabel =
         stringResource(R.string.rsvp_reading_speed_indicator, speedLabel, speedPercent)
 
-    Text(
-        stringResource(R.string.rsvp_reading_speed_summary, speedLabel, speedPercent),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     SettingsSliderRow(
         title = stringResource(R.string.rsvp_reading_speed_title),
-        subtitle = stringResource(R.string.rsvp_reading_speed_subtitle),
         valueLabel = speedValueLabel,
         value = speedPercent.toFloat(),
         onValueChange = { newValue ->
@@ -329,22 +311,24 @@ private fun RsvpQuickSettingsTempoControls(
         },
         valueRange = RsvpSpeedControl.MIN_SPEED..RsvpSpeedControl.MAX_SPEED,
     )
-    SettingsSwitchRow(
-        title = stringResource(R.string.rsvp_unlock_extreme_speeds_title),
-        subtitle =
-        stringResource(
-            R.string.rsvp_unlock_extreme_speeds_subtitle,
-            EXTREME_MIN_TEMPO_MS_PER_WORD,
-        ),
-        checked = context.state.uiPrefs.extremeSpeedUnlocked,
-        onCheckedChange = { enabled ->
-            context.callbacks.preferences.onExtremeSpeedUnlockedChange(enabled)
-            if (!enabled && runtime.currentTempoMsPerWord < SAFE_MIN_TEMPO_MS_PER_WORD) {
-                runtime.currentTempoMsPerWord = SAFE_MIN_TEMPO_MS_PER_WORD
-                context.callbacks.playback.onTempoChange(runtime.currentTempoMsPerWord)
-            }
-        },
-    )
+    if (context.presentationMode == ReadingPresentationMode.BIONIC) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.rsvp_unlock_extreme_speeds_title),
+            subtitle =
+            stringResource(
+                R.string.rsvp_unlock_extreme_speeds_subtitle,
+                EXTREME_MIN_TEMPO_MS_PER_WORD,
+            ),
+            checked = context.state.uiPrefs.extremeSpeedUnlocked,
+            onCheckedChange = { enabled ->
+                context.callbacks.preferences.onExtremeSpeedUnlockedChange(enabled)
+                if (!enabled && runtime.currentTempoMsPerWord < SAFE_MIN_TEMPO_MS_PER_WORD) {
+                    runtime.currentTempoMsPerWord = SAFE_MIN_TEMPO_MS_PER_WORD
+                    context.callbacks.playback.onTempoChange(runtime.currentTempoMsPerWord)
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -393,31 +377,6 @@ private fun RsvpQuickSettingsHints() {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-}
-
-@Composable
-private fun RsvpQuickSettingsAdvanced(
-    context: RsvpUiContext,
-    onBack: () -> Unit,
-) {
-    SettingsNavRow(
-        title = stringResource(R.string.action_back),
-        icon = Icons.AutoMirrored.Filled.ArrowBack,
-        showChevron = false,
-        onClick = onBack,
-    )
-    Text(
-        stringResource(
-            if (context.presentationMode == ReadingPresentationMode.BIONIC) {
-                R.string.bionic_settings_title
-            } else {
-                R.string.rsvp_settings_title
-            }
-        ),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
-    BionicQuickSettingsAdvancedContent(context)
 }
 
 @Composable

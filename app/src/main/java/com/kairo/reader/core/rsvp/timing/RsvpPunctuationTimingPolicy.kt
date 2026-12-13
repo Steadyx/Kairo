@@ -1,15 +1,15 @@
 package com.kairo.reader.core.rsvp.timing
 
+import com.kairo.reader.core.linguistics.ClauseDetector
+import com.kairo.reader.core.model.PunctuationRole
 import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.model.RsvpConfigConstraints as Constraints
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.isMidSentencePunctuation
 import com.kairo.reader.core.model.isSentenceEndingPunctuation
-import com.kairo.reader.core.rsvp.text.isAbbreviationDot
 import com.kairo.reader.core.rsvp.text.isClauseLeadPunctuation
-import com.kairo.reader.core.rsvp.text.isDecimalPoint
-import com.kairo.reader.core.rsvp.text.isThousandSeparator
+import com.kairo.reader.core.rsvp.text.isNonBreakingMark
 import kotlin.math.max
 import kotlin.math.min
 
@@ -32,7 +32,6 @@ internal object RsvpPunctuationTimingPolicy {
         config: RsvpConfig,
     ): RsvpPunctuationPauseTiming {
         val ch = token.text.firstOrNull() ?: return ZERO_PAUSE_TIMING
-        val prevText = prevWord?.text.orEmpty()
         val tier = resolveTier(token = token, prevWord = prevWord, nextToken = nextToken)
 
         if (tier == RsvpPunctuationTier.NONE) {
@@ -43,19 +42,9 @@ internal object RsvpPunctuationTimingPolicy {
             pauseBaseMs(
                 ch = ch,
                 tier = tier,
-                prevText = prevText,
                 nextToken = nextToken,
                 config = config,
             ) ?: return ZERO_PAUSE_TIMING
-
-        val floor =
-            pauseFloorMs(
-                ch = ch,
-                tier = tier,
-                prevText = prevText,
-                nextToken = nextToken,
-                config = config,
-            )
 
         val scaleRetentionBoost =
             scaleRetentionBoost(ch = ch, tier = tier, nextToken = nextToken)
@@ -64,7 +53,7 @@ internal object RsvpPunctuationTimingPolicy {
 
         return RsvpPunctuationPauseTiming(
             baseMs = base * breathingScale,
-            floorMs = floor * breathingScale,
+            floorMs = base * config.minPauseScale * breathingScale,
             scaleRetentionBoost = scaleRetentionBoost,
         )
     }
@@ -99,29 +88,18 @@ internal object RsvpPunctuationTimingPolicy {
         nextToken: Token?,
     ): RsvpBoundaryContour {
         val ch = token.text.firstOrNull() ?: return ZERO_BOUNDARY_CONTOUR
-        val prevText = prevWord?.text.orEmpty()
         val tier = resolveTier(token = token, prevWord = prevWord, nextToken = nextToken)
         if (tier == RsvpPunctuationTier.NONE) return ZERO_BOUNDARY_CONTOUR
-        if (ch == '.' &&
-            (isDecimalPoint(prevText, nextToken) || isAbbreviationDot(prevText, nextToken))
-        ) {
-            return ZERO_BOUNDARY_CONTOUR
-        }
-        if (ch == ',' && isThousandSeparator(prevText, nextToken)) {
-            return ZERO_BOUNDARY_CONTOUR
-        }
-
         val contourStrength =
             boundaryTierContourWeight(
                 token = token,
-                prevWord = prevWord,
                 nextToken = nextToken,
                 tier = tier,
             )
         if (contourStrength <= 0.0) return ZERO_BOUNDARY_CONTOUR
 
         val landingHoldWeight = landingHoldWeight(tier, ch) * contourStrength
-        val tailLiftWeight = tailLiftWeight(tier, ch, prevText, nextToken) * contourStrength
+        val tailLiftWeight = tailLiftWeight(tier, ch, nextToken) * contourStrength
 
         return balanceBoundaryContour(
             tier = tier,
@@ -145,12 +123,11 @@ internal object RsvpPunctuationTimingPolicy {
     private fun tailLiftWeight(
         tier: RsvpPunctuationTier,
         character: Char,
-        previousText: String,
         nextToken: Token?,
     ): Double =
         when {
             tier == RsvpPunctuationTier.SENTENCE_END && isPeriodPunctuation(character) ->
-                periodTailLift(character, previousText, nextToken)
+                PERIOD_TAIL_LIFT
             tier == RsvpPunctuationTier.SENTENCE_END && character == '\u2026' -> ELLIPSIS_TAIL_LIFT
             tier == RsvpPunctuationTier.SENTENCE_END && isQuestionPunctuation(character) -> QUESTION_TAIL_LIFT
             tier == RsvpPunctuationTier.SENTENCE_END && isExclamationPunctuation(character) -> EXCLAMATION_TAIL_LIFT
@@ -163,35 +140,16 @@ internal object RsvpPunctuationTimingPolicy {
             else -> 0.0
         }
 
-    private fun periodTailLift(
-        character: Char,
-        previousText: String,
-        nextToken: Token?,
-    ): Double =
-        when {
-            character == '.' &&
-                (isDecimalPoint(previousText, nextToken) || isAbbreviationDot(previousText, nextToken)) -> 0.0
-            else -> PERIOD_TAIL_LIFT
-        }
-
     private fun boundaryTierContourWeight(
         token: Token,
-        prevWord: Token?,
         nextToken: Token?,
         tier: RsvpPunctuationTier,
     ): Double {
         val ch = token.text.firstOrNull() ?: return 0.0
-        val prevText = prevWord?.text.orEmpty()
         return when (tier) {
             RsvpPunctuationTier.SENTENCE_END ->
                 when (ch) {
-                    in PERIOD_PUNCTUATION -> {
-                        when {
-                            ch == '.' &&
-                                (isDecimalPoint(prevText, nextToken) || isAbbreviationDot(prevText, nextToken)) -> 0.0
-                            else -> PERIOD_CONTOUR
-                        }
-                    }
+                    in PERIOD_PUNCTUATION -> PERIOD_CONTOUR
                     '\u2026' -> 1.0
                     in QUESTION_PUNCTUATION -> QUESTION_CONTOUR
                     in EXCLAMATION_PUNCTUATION -> EXCLAMATION_CONTOUR
@@ -259,7 +217,7 @@ internal object RsvpPunctuationTimingPolicy {
         val nextWord = nextToken?.takeIf { it.type == TokenType.WORD }?.text
         val nextStartsSentenceLike =
             nextWord?.firstOrNull { it.isLetter() }?.isUpperCase() == true ||
-                nextWord?.lowercase() in SENTENCE_STARTERS
+                nextWord?.lowercase() in ClauseDetector.sentenceStarters
         val breakAfterEllipsis =
             nextToken?.type == TokenType.PARAGRAPH_BREAK || nextToken?.type == TokenType.PAGE_BREAK
         return if (nextStartsSentenceLike || breakAfterEllipsis || nextWord == null) {
@@ -295,119 +253,59 @@ internal object RsvpPunctuationTimingPolicy {
     private fun pauseBaseMs(
         ch: Char,
         tier: RsvpPunctuationTier,
-        prevText: String,
         nextToken: Token?,
         config: RsvpConfig,
     ): Double? =
         when (tier) {
             RsvpPunctuationTier.SENTENCE_END ->
-                sentencePauseBaseMs(ch = ch, prevText = prevText, nextToken = nextToken, config = config)
+                sentencePauseBaseMs(ch = ch, nextToken = nextToken, config = config)
             RsvpPunctuationTier.CLAUSE_BREAK ->
-                clausePauseBaseMs(ch = ch, prevText = prevText, nextToken = nextToken, config = config)
+                clausePauseBaseMs(ch = ch, nextToken = nextToken, config = config)
             RsvpPunctuationTier.SOFT_SEPARATOR ->
                 softSeparatorPauseBaseMs(ch = ch, config = config)
             RsvpPunctuationTier.NONE -> null
         }
 
-    private fun pauseFloorMs(
+    private fun sentencePauseBaseMs(
         ch: Char,
-        tier: RsvpPunctuationTier,
-        prevText: String,
         nextToken: Token?,
         config: RsvpConfig,
     ): Double =
-        when (tier) {
-            RsvpPunctuationTier.SENTENCE_END ->
-                sentencePauseFloorMs(ch = ch, prevText = prevText, nextToken = nextToken, config = config)
-            RsvpPunctuationTier.CLAUSE_BREAK ->
-                clausePauseFloorMs(ch = ch, prevText = prevText, nextToken = nextToken, config = config)
-            RsvpPunctuationTier.SOFT_SEPARATOR ->
-                softSeparatorPauseFloorMs(ch = ch, config = config)
-            RsvpPunctuationTier.NONE -> 0.0
-        }
-
-    private fun sentencePauseBaseMs(
-        ch: Char,
-        prevText: String,
-        nextToken: Token?,
-        config: RsvpConfig,
-    ): Double? =
         when {
-            isPeriodPunctuation(ch) ->
-                when {
-                    ch == '.' &&
-                        (isDecimalPoint(prevText, nextToken) || isAbbreviationDot(prevText, nextToken)) -> null
-                    ch == '.' -> config.periodPauseMs.toDouble()
-                    else -> max(config.periodPauseMs, config.sentenceEndPauseMs).toDouble()
-                }
+            ch == '.' -> config.periodPauseMs.toDouble()
+            isPeriodPunctuation(ch) -> max(config.periodPauseMs, config.sentenceEndPauseMs).toDouble()
             ch == '\u2026' -> ellipsisPauseBaseMs(nextToken = nextToken, config = config)
             isQuestionPunctuation(ch) -> config.sentenceEndPauseMs * QUESTION_PAUSE_FACTOR
             isExclamationPunctuation(ch) -> config.sentenceEndPauseMs * EXCLAMATION_PAUSE_FACTOR
             else -> config.sentenceEndPauseMs.toDouble()
         }
 
-    private fun sentencePauseFloorMs(
-        ch: Char,
-        prevText: String,
-        nextToken: Token?,
-        config: RsvpConfig,
-    ): Double =
-        (sentencePauseBaseMs(ch, prevText, nextToken, config) ?: 0.0) * config.minPauseScale
-
     private fun clausePauseBaseMs(
         ch: Char,
-        prevText: String,
         nextToken: Token?,
         config: RsvpConfig,
     ): Double? =
         when {
-            isCommaPunctuation(ch) ->
-                if (ch == ',' && isThousandSeparator(prevText, nextToken)) {
-                    null
-                } else {
-                    val clauseFactor =
-                        if (isClauseLeadPunctuation(',', nextToken)) {
-                            CLAUSE_LEADING_COMMA_FACTOR
-                        } else {
-                            1.0
-                        }
-                    config.commaPauseMs * COMMA_BREATH_FACTOR * clauseFactor
-                }
+            isCommaPunctuation(ch) -> {
+                val clauseFactor = if (isClauseLeadPunctuation(',', nextToken)) CLAUSE_LEADING_COMMA_FACTOR else 1.0
+                config.commaPauseMs * COMMA_BREATH_FACTOR * clauseFactor
+            }
             isSemicolonPunctuation(ch) -> config.semicolonPauseMs.toDouble()
             isColonPunctuation(ch) -> config.colonPauseMs.toDouble()
             isDashPunctuation(ch) -> config.dashPauseMs.toDouble()
             else -> null
         }
 
-    private fun clausePauseFloorMs(
-        ch: Char,
-        prevText: String,
-        nextToken: Token?,
-        config: RsvpConfig,
-    ): Double =
-        (clausePauseBaseMs(ch, prevText, nextToken, config) ?: 0.0) * config.minPauseScale
-
     private fun softSeparatorPauseBaseMs(
         ch: Char,
         config: RsvpConfig,
     ): Double? =
         when {
+            ch == '…' -> config.commaPauseMs * ELLIPSIS_INLINE_COMMA_FACTOR
             isParenthesisPunctuation(ch) -> config.parenthesesPauseMs.toDouble()
             isQuotePunctuation(ch) -> config.quotePauseMs.toDouble()
             isMidSentencePunctuation(ch) -> config.commaPauseMs * SOFT_SEPARATOR_COMMA_FACTOR
             else -> null
-        }
-
-    private fun softSeparatorPauseFloorMs(
-        ch: Char,
-        config: RsvpConfig,
-    ): Double =
-        when {
-            isParenthesisPunctuation(ch) -> config.parenthesesPauseMs * config.minPauseScale
-            isQuotePunctuation(ch) -> config.quotePauseMs * config.minPauseScale
-            isMidSentencePunctuation(ch) ->
-                (config.commaPauseMs * SOFT_SEPARATOR_COMMA_FACTOR) * config.minPauseScale
-            else -> 0.0
         }
 
     private fun scaleRetentionBoost(
@@ -467,24 +365,10 @@ internal object RsvpPunctuationTimingPolicy {
         nextToken: Token?,
     ): RsvpPunctuationTier {
         val ch = token.text.firstOrNull() ?: return RsvpPunctuationTier.NONE
-        val prevText = prevWord?.text.orEmpty()
-        return when (punctuationTier(ch)) {
-            RsvpPunctuationTier.SENTENCE_END ->
-                when {
-                    ch == '.' &&
-                        (isDecimalPoint(prevText, nextToken) || isAbbreviationDot(prevText, nextToken)) ->
-                        RsvpPunctuationTier.NONE
-                    else -> RsvpPunctuationTier.SENTENCE_END
-                }
-            RsvpPunctuationTier.CLAUSE_BREAK -> {
-                if (ch == ',' && isThousandSeparator(prevText, nextToken)) {
-                    RsvpPunctuationTier.NONE
-                } else {
-                    RsvpPunctuationTier.CLAUSE_BREAK
-                }
-            }
-            RsvpPunctuationTier.SOFT_SEPARATOR -> RsvpPunctuationTier.SOFT_SEPARATOR
-            RsvpPunctuationTier.NONE -> RsvpPunctuationTier.NONE
+        return when {
+            token.punctuationRole == PunctuationRole.HESITATION -> RsvpPunctuationTier.SOFT_SEPARATOR
+            isNonBreakingMark(token, prevWord, nextToken) -> RsvpPunctuationTier.NONE
+            else -> punctuationTier(ch)
         }
     }
 
@@ -603,21 +487,4 @@ internal val KNOWN_ABBREVIATIONS =
         "u.s",
         "u.k",
         "u.n",
-    )
-
-internal val SENTENCE_STARTERS =
-    setOf(
-        "i",
-        "he",
-        "she",
-        "they",
-        "we",
-        "it",
-        "the",
-        "a",
-        "an",
-        "this",
-        "that",
-        "these",
-        "those",
     )

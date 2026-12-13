@@ -5,6 +5,28 @@ import org.junit.Test
 
 class EpubChapterOrderingTest {
     @Test
+    fun spineLookupUsesFirstMatchingManifestIdAndKeepsAuxiliaryPaths() {
+        val paths = setOf("main.xhtml", "notes.xhtml")
+        val opf = OpfData(
+            title = null,
+            authors = emptyList(),
+            languageTag = null,
+            coverHref = null,
+            manifest = emptyMap(),
+            manifestItems = listOf(
+                ManifestItem("Main", "main.xhtml", null, emptySet()),
+                ManifestItem("MAIN", "notes.xhtml", null, emptySet()),
+            ),
+            spineItems = listOf(SpineItem(" #main ")),
+        )
+
+        val resolved = EpubChapterOrdering.resolveChapterOrder(opf, "", paths, paths)
+
+        assertEquals(listOf("main.xhtml"), resolved.paths)
+        assertEquals(paths, resolved.manifestPaths)
+    }
+
+    @Test
     fun resolveChapterOrderPreservesDuplicateSpineEntries() {
         val opfData =
             OpfData(

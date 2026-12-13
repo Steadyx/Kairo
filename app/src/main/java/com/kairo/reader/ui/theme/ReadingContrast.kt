@@ -14,8 +14,11 @@ internal fun contrastSafeReadingColor(requested: Color, background: Color): Colo
     contrastingColor(requested.compositeOver(background), listOf(background))
 
 @Composable
-internal fun readingColor(requested: Color, background: Color = MaterialTheme.colorScheme.background): Color {
-    val protect = LocalProtectReadingContrast.current
+internal fun readingColor(
+    requested: Color,
+    background: Color = MaterialTheme.colorScheme.background,
+    protect: Boolean = LocalProtectReadingContrast.current,
+): Color {
     return remember(requested, background, protect) {
         if (protect) contrastSafeReadingColor(requested, background) else requested
     }

@@ -15,6 +15,9 @@ class RsvpFrameIndexMap private constructor(
     private val priorWordFramesByTokenIndex: SortedFrameIndex,
     private val priorFramesByTokenIndex: SortedFrameIndex,
 ) {
+    // Unlike alignment, the timing pass starts at the first frame, including structural pauses.
+    internal fun firstFrameAt(tokenIndex: Int): Int? = frameByTokenIndex[tokenIndex]
+
     fun alignFrameIndex(
         tokenIndex: Int,
         resumeCursor: Int = -1,

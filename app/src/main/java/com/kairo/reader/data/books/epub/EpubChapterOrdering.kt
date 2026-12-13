@@ -14,6 +14,7 @@ internal data class ChapterOrderResolution(
     val source: ChapterOrderSource,
     val unresolvedSpineCount: Int,
     val resolvedSpinePaths: Set<String> = emptySet(),
+    val manifestPaths: Set<String> = emptySet(),
 )
 
 internal object EpubChapterOrdering {
@@ -42,15 +43,14 @@ internal object EpubChapterOrdering {
                 availableEntriesLower = availableEntriesLower,
             )
 
-        val resolvedSpinePaths = mutableListOf<String>()
+        val byId = sortedMapOf<String, ManifestItem>(String.CASE_INSENSITIVE_ORDER)
+        opfData.manifestItems.forEach { item -> byId.putIfAbsent(item.id, item) }
+        val spineChapterPaths = mutableListOf<String>()
         var unresolvedSpineCount = 0
-        val renderableSpineItems =
-            opfData.spineItems.filter { spineItem ->
-                val manifestItem = resolveManifestItem(opfData.manifestItems, spineItem.idref)
-                spineItem.isLinear || manifestItem?.let(::isLikelyNavigationManifestItem) == true
-            }
-        renderableSpineItems.forEach { spineItem ->
-            val manifestItem = resolveManifestItem(opfData.manifestItems, spineItem.idref)
+        for (spineItem in opfData.spineItems) {
+            val id = EpubPathResolver.normalizeIdRef(spineItem.idref)
+            val manifestItem = if (id.isBlank()) null else byId[id]
+            if (!spineItem.isLinear && manifestItem?.let(::isLikelyNavigationManifestItem) != true) continue
             val path =
                 if (manifestItem != null && isSpineContentItem(manifestItem)) {
                     EpubPathResolver.resolveZipEntryKey(opfDir, manifestItem.href, availableEntriesLower)
@@ -58,20 +58,20 @@ internal object EpubChapterOrdering {
                     null
                 }
             if (path != null) {
-                resolvedSpinePaths.add(path)
+                spineChapterPaths.add(path)
             } else {
                 unresolvedSpineCount += 1
             }
         }
-        val spineChapterPaths = resolvedSpinePaths
 
-        if (renderableSpineItems.isNotEmpty() && spineChapterPaths.isNotEmpty()) {
+        if (spineChapterPaths.isNotEmpty()) {
             if (unresolvedSpineCount <= 0 || manifestChapterPaths.isEmpty()) {
                 return ChapterOrderResolution(
                     paths = spineChapterPaths,
                     source = ChapterOrderSource.SPINE,
                     unresolvedSpineCount = unresolvedSpineCount,
                     resolvedSpinePaths = spineChapterPaths.toSet(),
+                    manifestPaths = manifestChapterPaths.toSet(),
                 )
             }
             return ChapterOrderResolution(
@@ -102,7 +102,7 @@ internal object EpubChapterOrdering {
         )
     }
 
-    fun resolveManifestChapterPaths(
+    private fun resolveManifestChapterPaths(
         manifestItems: List<ManifestItem>,
         opfDir: String,
         availableEntriesLower: Set<String>,
@@ -114,15 +114,6 @@ internal object EpubChapterOrdering {
                 EpubPathResolver.resolveZipEntryKey(opfDir, item.href, availableEntriesLower)
             }.distinct()
             .toList()
-    }
-
-    fun resolveManifestItem(
-        manifestItems: List<ManifestItem>,
-        idref: String,
-    ): ManifestItem? {
-        val normalizedIdRef = EpubPathResolver.normalizeIdRef(idref)
-        if (normalizedIdRef.isBlank()) return null
-        return manifestItems.firstOrNull { it.id.equals(normalizedIdRef, ignoreCase = true) }
     }
 
     fun appendUniquePaths(

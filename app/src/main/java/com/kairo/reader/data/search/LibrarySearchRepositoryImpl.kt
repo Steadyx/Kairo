@@ -26,55 +26,67 @@ class LibrarySearchRepositoryImpl(
     override suspend fun search(query: String, bookId: String?): List<LibrarySearchResult> =
         searchUpdates(query, bookId).last().results
 
-    override fun searchUpdates(query: String, bookId: String?, resultPage: Int): Flow<LibrarySearchUpdate> = channelFlow {
+    override fun searchUpdates(query: String, bookId: String?, cursor: LibrarySearchCursor?): Flow<LibrarySearchUpdate> = channelFlow {
         val normalized = normalizeLibrarySearchQuery(query)
         if (normalized.length < LibrarySearchConstraints.MIN_QUERY_LENGTH) {
             send(LibrarySearchUpdate(emptyList(), isComplete = true))
             return@channelFlow
         }
+        require(cursor == null || (cursor.query == normalized && cursor.bookId == bookId))
         if (bookId != null) {
-            val results = searchPassages(normalized, bookId, resultPage) { partial ->
+            val page = searchPassages(normalized, bookId, cursor?.passage) { partial ->
                 send(LibrarySearchUpdate(partial, isComplete = false))
             }
-            send(LibrarySearchUpdate(results.items, isComplete = true, hasMoreResults = results.hasMore))
+            val next = page.nextPassage?.let { LibrarySearchCursor(normalized, bookId, null, null, it) }
+            send(LibrarySearchUpdate(page.items, isComplete = true, nextCursor = next))
             return@channelFlow
         }
-        val groups = MutableList(SEARCH_GROUP_COUNT) { emptyList<LibrarySearchResult>() }
+        val titleOffset = if (cursor == null) 0L else cursor.titleOffset
+        val savedOffset = if (cursor == null) 0L else cursor.savedOffset
+        val groups = MutableList(SEARCH_GROUP_COUNT) { SearchResultPage(emptyList()) }
         val completed = mutableSetOf<Int>()
         val publicationMutex = Mutex()
-        val hasMoreByGroup = BooleanArray(SEARCH_GROUP_COUNT)
-        suspend fun publish(index: Int, results: List<LibrarySearchResult>, complete: Boolean, hasMore: Boolean = false) {
+        suspend fun publish(index: Int, page: SearchResultPage, complete: Boolean) {
             publicationMutex.withLock {
-                groups[index] = results
+                groups[index] = page
                 if (complete) completed += index
-                if (complete) hasMoreByGroup[index] = hasMore
-                send(
-                    LibrarySearchUpdate(
-                        fairMergeSearchResults(groups, LibrarySearchConstraints.MAX_RESULTS),
-                        isComplete = completed.size == SEARCH_GROUP_COUNT,
-                        hasMoreResults = hasMoreByGroup.any { it },
+                val allComplete = completed.size == SEARCH_GROUP_COUNT
+                val next = if (allComplete && groups.any { it.hasMore || it.nextPassage != null }) {
+                    LibrarySearchCursor(
+                        normalized,
+                        bookId,
+                        titleOffset?.takeIf { groups[BOOK_GROUP].hasMore }?.plus(BOOK_RESULT_LIMIT),
+                        savedOffset?.takeIf { groups[SAVED_GROUP].hasMore }?.plus(SAVED_RESULT_LIMIT),
+                        groups[PASSAGE_GROUP].nextPassage,
                     )
-                )
+                } else {
+                    null
+                }
+                val results = fairMergeSearchResults(groups.map { it.items }, LibrarySearchConstraints.MAX_RESULTS)
+                send(LibrarySearchUpdate(results, allComplete, next))
             }
         }
+        val pattern = normalized.toSqlLikePattern()
         launch {
-            val results = searchBookTitles(normalized.toSqlLikePattern(), resultPage)
-            publish(BOOK_GROUP, results.items, complete = true, hasMore = results.hasMore)
+            publish(BOOK_GROUP, titleOffset?.let { searchBookTitles(pattern, it) } ?: SearchResultPage(emptyList()), complete = true)
         }
         launch {
-            val results = searchSaved(normalized.toSqlLikePattern(), resultPage)
-            publish(SAVED_GROUP, results.items, complete = true, hasMore = results.hasMore)
+            publish(SAVED_GROUP, savedOffset?.let { searchSaved(pattern, it) } ?: SearchResultPage(emptyList()), complete = true)
         }
         launch {
-            val results = searchPassages(normalized, bookId = null, resultPage = resultPage) { partial ->
-                publish(PASSAGE_GROUP, partial, complete = false)
+            val page = if (cursor == null || cursor.passage != null) {
+                searchPassages(normalized, bookId = null, cursor = cursor?.passage) { partial ->
+                    publish(PASSAGE_GROUP, SearchResultPage(partial), complete = false)
+                }
+            } else {
+                SearchResultPage(emptyList())
             }
-            publish(PASSAGE_GROUP, results.items, complete = true, hasMore = results.hasMore)
+            publish(PASSAGE_GROUP, page, complete = true)
         }
     }.flowOn(dispatcherProvider.io)
 
-    private suspend fun searchBookTitles(pattern: String, page: Int): SearchResultPage {
-        val books = searchDao.searchBooks(pattern, BOOK_RESULT_LIMIT + 1, pageOffset(page, BOOK_RESULT_LIMIT))
+    private suspend fun searchBookTitles(pattern: String, offset: Long): SearchResultPage {
+        val books = searchDao.searchBooks(pattern, BOOK_RESULT_LIMIT + 1, offset)
         val results = books.take(BOOK_RESULT_LIMIT).map { book ->
             LibrarySearchResult(
                 id = "book:${book.id}",
@@ -95,30 +107,29 @@ class LibrarySearchRepositoryImpl(
     private suspend fun searchPassages(
         query: String,
         bookId: String?,
-        resultPage: Int,
+        cursor: PassageCursor?,
         onResults: suspend (List<LibrarySearchResult>) -> Unit,
     ): SearchResultPage {
         val results = mutableListOf<LibrarySearchResult>()
-        val scan = PassageScan(resultPage.coerceAtLeast(0).toLong() * LibrarySearchConstraints.PASSAGE_RESULTS_PER_PAGE)
-        val books = searchDao.searchPassageBooks(bookId)
-        for (book in books) {
-            currentCoroutineContext().ensureActive()
-            var afterChapterIndex = INITIAL_CHAPTER_INDEX_CURSOR
+        val books = cursor?.books ?: searchDao.searchPassageBooks(bookId)
+        // FTS token matches are not a substitute for arbitrary literal substrings.
+        val asciiNeedle = query.takeIf { text -> text.all { it in ' '..'~' } }?.lowercase()
+        for (bookIndex in (cursor?.bookIndex ?: 0) until books.size) {
+            val book = books[bookIndex]
+            val boundary = cursor?.takeIf { it.bookIndex == bookIndex }
+            var afterChapterIndex = boundary?.chapterIndex?.minus(1) ?: INITIAL_CHAPTER_INDEX_CURSOR
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val page =
-                    searchDao.searchPassageChapterPage(
-                        bookId = book.bookId,
-                        afterChapterIndex = afterChapterIndex,
-                        pageSize = PASSAGE_PAGE_SIZE,
-                    )
-                if (page.isEmpty()) break
-                currentCoroutineContext().ensureActive()
+                val page = searchDao.searchPassageChapterMetadataPage(book.bookId, afterChapterIndex, PASSAGE_PAGE_SIZE, asciiNeedle)
                 val previousResultCount = results.size
-                for (chapter in page) {
+                for (metadata in page) {
                     currentCoroutineContext().ensureActive()
-                    if (appendChapterMatches(results, book, chapter, query, scan)) {
-                        return SearchResultPage(results, hasMore = true)
+                    val body = searchDao.searchPassageChapterText(book.bookId, metadata.chapterIndex) ?: continue
+                    val chapter = metadata.copy(plainText = body)
+                    val start = boundary?.takeIf { it.chapterIndex == chapter.chapterIndex }?.utf16Offset ?: 0
+                    val next = appendChapterMatches(results, book, chapter, query, start)
+                    if (next != null) {
+                        return SearchResultPage(results, nextPassage = PassageCursor(books, bookIndex, chapter.chapterIndex, next))
                     }
                 }
                 if (results.size != previousResultCount) onResults(results.toList())
@@ -126,7 +137,7 @@ class LibrarySearchRepositoryImpl(
                 afterChapterIndex = page.last().chapterIndex
             }
         }
-        return SearchResultPage(results, hasMore = false)
+        return SearchResultPage(results)
     }
 
     private suspend fun appendChapterMatches(
@@ -134,35 +145,32 @@ class LibrarySearchRepositoryImpl(
         book: SearchPassageBookEntity,
         chapter: SearchPassageChapterPageEntity,
         query: String,
-        scan: PassageScan,
-    ): Boolean {
-        var searchFrom = 0
+        start: Int,
+    ): Int? {
+        var searchFrom = start.coerceAtMost(chapter.plainText.length)
+        var codePointFrom = chapter.plainText.codePointCount(0, searchFrom)
         while (searchFrom <= chapter.plainText.length - query.length) {
             currentCoroutineContext().ensureActive()
             val match = chapter.plainText.indexOf(query, startIndex = searchFrom, ignoreCase = true)
             if (match < 0) break
-            if (scan.seenMatches >= scan.startOffset) {
-                if (results.size == LibrarySearchConstraints.PASSAGE_RESULTS_PER_PAGE) return true
-                results += chapter.toSearchResult(book, query, match)
-            }
-            scan.seenMatches += 1
+            // The first unconsumed real match is the next page boundary (not the previous hit).
+            if (results.size == LibrarySearchConstraints.PASSAGE_RESULTS_PER_PAGE) return match
+            val codePointStart = codePointFrom + chapter.plainText.codePointAdvance(searchFrom, match)
             searchFrom = match + query.length
+            val codePointLength = chapter.plainText.codePointAdvance(match, searchFrom)
+            codePointFrom = codePointStart + codePointLength
+            results += chapter.toSearchResult(book, query, match, codePointStart, codePointLength)
         }
-        return false
+        return null
     }
 
     private fun SearchPassageChapterPageEntity.toSearchResult(
         book: SearchPassageBookEntity,
         query: String,
         matchStartUtf16Offset: Int,
+        matchStartCodePointOffset: Int,
+        matchLengthCodePoints: Int,
     ): LibrarySearchResult {
-        val matchEndUtf16Offset =
-            (matchStartUtf16Offset.toLong() + query.length).coerceAtMost(plainText.length.toLong())
-                .toInt()
-        val matchStartCodePointOffset =
-            plainText.codePointCount(0, matchStartUtf16Offset)
-        val matchEndCodePointOffset =
-            plainText.codePointCount(0, matchEndUtf16Offset)
         return LibrarySearchResult(
             id = "passage:${book.bookId}:$chapterIndex:$matchStartCodePointOffset",
             kind = LibrarySearchResultKind.PASSAGE,
@@ -173,7 +181,7 @@ class LibrarySearchRepositoryImpl(
             tokenIndex = 0,
             endTokenIndex = 0,
             matchStartCodePointOffset = matchStartCodePointOffset,
-            matchLengthCodePoints = matchEndCodePointOffset - matchStartCodePointOffset,
+            matchLengthCodePoints = matchLengthCodePoints,
             title = chapterTitle?.takeIf(String::isNotBlank) ?: book.bookTitle,
             snippet =
             buildSearchSnippet(
@@ -185,8 +193,8 @@ class LibrarySearchRepositoryImpl(
         )
     }
 
-    private suspend fun searchSaved(pattern: String, page: Int): SearchResultPage {
-        val saved = annotationDao.searchWithBook(pattern, SAVED_RESULT_LIMIT + 1, pageOffset(page, SAVED_RESULT_LIMIT))
+    private suspend fun searchSaved(pattern: String, offset: Long): SearchResultPage {
+        val saved = annotationDao.searchWithBook(pattern, SAVED_RESULT_LIMIT + 1, offset)
         val results = saved.take(SAVED_RESULT_LIMIT).map { item ->
             val annotation = item.annotation
             LibrarySearchResult(
@@ -205,8 +213,6 @@ class LibrarySearchRepositoryImpl(
         return SearchResultPage(results, hasMore = saved.size > SAVED_RESULT_LIMIT)
     }
 
-    private fun pageOffset(page: Int, pageSize: Int): Long = page.coerceAtLeast(0).toLong() * pageSize
-
     private companion object {
         const val SEARCH_GROUP_COUNT = 3
         const val BOOK_GROUP = 0
@@ -220,6 +226,8 @@ class LibrarySearchRepositoryImpl(
     }
 }
 
-private data class SearchResultPage(val items: List<LibrarySearchResult>, val hasMore: Boolean)
-
-private class PassageScan(val startOffset: Long, var seenMatches: Long = 0)
+private data class SearchResultPage(
+    val items: List<LibrarySearchResult>,
+    val hasMore: Boolean = false,
+    val nextPassage: PassageCursor? = null,
+)

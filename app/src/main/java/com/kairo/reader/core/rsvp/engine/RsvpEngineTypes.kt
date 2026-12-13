@@ -12,6 +12,7 @@ internal data class ExpandedToken(
     val sourceCharacterStart: Int,
     val sourceCharacterEndExclusive: Int,
     val readingDemand: RsvpReadingDemand? = null,
+    val originalEndExclusive: Int = originalIndex + 1,
 )
 
 internal data class PhraseContour(val preBoundaryWeight: Double, val restartWeight: Double,) {

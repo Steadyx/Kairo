@@ -92,6 +92,7 @@ internal object BookTextDecoder {
 
     private fun extractDeclaredCharset(sample: String): String? {
         XML_ENCODING.find(sample)?.groupValues?.getOrNull(1)?.trim()?.let { return it }
+        if (!sample.contains("<meta", ignoreCase = true)) return null
         return Jsoup.parse(sample).select("meta")
             .firstNotNullOfOrNull { meta ->
                 meta.attr("charset").takeIf(String::isNotBlank)

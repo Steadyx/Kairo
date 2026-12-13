@@ -42,13 +42,22 @@ tasks.register("qualityCheck") {
         "detektFull",
         "scriptTests",
         ":app:ktlintCheck",
-        ":app:compileDebugKotlin",
-        ":app:testDebugUnitTest",
+        ":app:compilePlayDebugKotlin",
+        ":app:compileFdroidDebugKotlin",
+        ":app:testPlayDebugUnitTest",
+        ":app:testFdroidDebugUnitTest",
     )
 }
 
 tasks.register("qualityGate") {
     group = "verification"
     description = "Runs the complete CI quality gate, including Android Lint, debug APK assembly, and release metadata"
-    dependsOn("qualityCheck", ":app:lintDebug", ":app:assembleDebug", ":app:validateChangelog")
+    dependsOn(
+        "qualityCheck",
+        ":app:lintPlayDebug",
+        ":app:lintFdroidDebug",
+        ":app:assemblePlayDebug",
+        ":app:assembleFdroidDebug",
+        ":app:validateChangelog",
+    )
 }

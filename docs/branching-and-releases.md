@@ -64,8 +64,8 @@ fails with instructions to finalise the entry. The check uses the compiled
 catalogue and the version configured in `app/build.gradle.kts`, without the
 debug version suffix. It reuses debug JVM-test compilation, not an emulator.
 
-`preReleaseBuild` depends on this check, so both `assembleRelease` and
-`bundleRelease` (including aggregate builds) validate before release compilation.
+Both Play and F-Droid release APKs and bundles validate changelog metadata
+before release compilation, using their own debug JVM-test classpath.
 `qualityGate` also includes it, giving the existing GitHub quality workflow the
 same safeguard. Ordinary debug builds and `qualityCheck` do not enforce this
 release-readiness check, so an unfinished Upcoming entry remains valid during
@@ -85,7 +85,7 @@ The initial history covers `v1.0.7..v1.0.8`, `v1.0.8..v1.1.0`,
 `v1.1.0..v1.2.0`, and `v1.2.0..v1.3.0`. The 1.4.0 entry covers
 `v1.3.0..2785d82` plus the new changelog and tour itself.
 
-Before shipping, run `./gradlew qualityGate :app:compileDebugAndroidTestKotlin`
+Before shipping, run `./gradlew qualityGate :app:compilePlayDebugAndroidTestKotlin :app:compileFdroidDebugAndroidTestKotlin`
 and the `WhatsNewDeviceTest` instrumentation tests on a device. Check an upgrade
 from the previous published version: the invitation appears once in an idle
 library, all dismissal paths suppress it, and Settings can replay the tour.
@@ -118,7 +118,7 @@ Android releases also need a monotonically increasing `versionCode`.
 
 ## Release Signing
 
-Release builds read signing credentials from `keystore.properties` in the
+Play release builds read signing credentials from `keystore.properties` in the
 project root. The generated properties file and keystore are intentionally
 ignored by git.
 
@@ -131,15 +131,35 @@ To create a local Play upload key:
 Then build the signed Android App Bundle:
 
 ```bash
-./gradlew bundleRelease
+./gradlew bundlePlayRelease
 ```
 
 The generated bundle is written to
-`app/build/outputs/bundle/release/app-release.aab`.
+`app/build/outputs/bundle/playRelease/app-play-release.aab`.
 
 Back up `keystore.properties` and `keystores/kairo-upload-key.jks` somewhere
 private. Losing the upload key will block future updates unless Play Console
 resets the upload certificate.
+
+## F-Droid build
+
+```bash
+./gradlew :app:assembleFdroidRelease
+```
+
+The unsigned APK is written to
+`app/build/outputs/apk/fdroid/release/app-fdroid-release-unsigned.apk`.
+The `fdroid` flavour excludes Play Core and hides the in-app update controls;
+updates are handled by the distribution client. It does not use the Play upload
+keystore. Both release flavours use `com.kairo.reader`, so they cannot coexist
+on one device. If signed with different certificates, Android will not install
+one over the other. Switching requires uninstalling the existing app, which
+removes Kairo’s local library, reading progress, annotations, and settings.
+Kairo does not currently support a full production backup and restore. Stay on
+your current distribution if you want to keep that data.
+
+This only prepares the build variant; submission and packaging metadata for the
+F-Droid catalogue are separate.
 
 ## Cleanup
 

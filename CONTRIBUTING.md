@@ -31,7 +31,7 @@ For UI, Android integration, manifest, dependency, build, or release work:
 Run Android Lint directly when you need its focused diagnostics:
 
 ```bash
-./gradlew lintDebug
+./gradlew lintPlayDebug
 ```
 
 Do not report Lint as passing without a completed run. If the analyzer stalls in a local environment, report that separately; do not weaken the gate or add a lint baseline to hide it.
@@ -45,7 +45,7 @@ git diff --check
 Connected instrumentation tests remain required for changes to device behavior when an emulator or handset is available:
 
 ```bash
-./gradlew connectedDebugAndroidTest
+./gradlew connectedPlayDebugAndroidTest
 ```
 
 Connected tests leave the app and test APKs installed by default. The project sets

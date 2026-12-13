@@ -3,6 +3,7 @@ package com.kairo.reader.ui.settings
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -32,6 +33,12 @@ internal fun ThemeHistoryActions(state: ThemeStudioState, onRevert: () -> Unit) 
             state.undo()
         }, enabled = state.canUndo) {
             Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.theme_undo))
+        }
+        IconButton(onClick = {
+            focus.clearFocus()
+            state.redo()
+        }, enabled = state.canRedo) {
+            Icon(Icons.AutoMirrored.Outlined.Redo, stringResource(R.string.theme_redo))
         }
         Box {
             IconButton(onClick = {

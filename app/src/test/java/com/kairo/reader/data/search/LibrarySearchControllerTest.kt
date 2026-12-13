@@ -5,6 +5,7 @@ import com.kairo.reader.core.model.LibrarySearchResult
 import com.kairo.reader.core.model.LibrarySearchResultKind
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -22,18 +23,22 @@ class LibrarySearchControllerTest {
         val repository = object : LibrarySearchRepository {
             override suspend fun search(query: String, bookId: String?): List<LibrarySearchResult> = emptyList()
 
-            override fun searchUpdates(query: String, bookId: String?, resultPage: Int) =
-                flowOf(LibrarySearchUpdate(listOf(result("$query-$resultPage")), true, resultPage == 0)).also {
+            override fun searchUpdates(query: String, bookId: String?, cursor: LibrarySearchCursor?): Flow<LibrarySearchUpdate> {
+                val resultPage = if (cursor == null) 0 else 1
+                return flowOf(LibrarySearchUpdate(listOf(result("$query-$resultPage")), true, pageBoundary(query, cursor))).also {
                     calls += query to resultPage
                 }
+            }
         }
-        val controller = LibrarySearchController(repository, this, debounceMs = 0L)
+        val controller = LibrarySearchController(repository, this)
 
         controller.search("needle")
+        runCurrent()
+        assertTrue(calls.isEmpty())
         advanceUntilIdle()
         assertTrue((controller.state.value as LibrarySearchState.Success).hasMoreResults)
         controller.changePage(1)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(1, (controller.state.value as LibrarySearchState.Success).resultPage)
         controller.search("other")
         advanceUntilIdle()
@@ -42,14 +47,41 @@ class LibrarySearchControllerTest {
     }
 
     @Test
+    fun revisitingFirstPageDropsStaleBoundariesAfterResultsShrink() = runTest {
+        var hasMore = true
+        val repository = object : LibrarySearchRepository {
+            override suspend fun search(query: String, bookId: String?) = emptyList<LibrarySearchResult>()
+
+            override fun searchUpdates(query: String, bookId: String?, cursor: LibrarySearchCursor?) =
+                flowOf(LibrarySearchUpdate(emptyList(), true, if (hasMore) pageBoundary(query, null) else null))
+        }
+        val controller = LibrarySearchController(repository, this, debounceMs = 0L)
+        controller.search("needle")
+        runCurrent()
+        controller.changePage(1)
+        runCurrent()
+        controller.changePage(2)
+        runCurrent()
+        assertEquals(2, (controller.state.value as LibrarySearchState.Success).resultPage)
+
+        hasMore = false
+        controller.changePage(0)
+        runCurrent()
+        controller.changePage(2)
+        runCurrent()
+        assertEquals(0, (controller.state.value as LibrarySearchState.Success).resultPage)
+    }
+
+    @Test
     fun failedPageCanBeRequestedAgain() = runTest {
         var failPage = true
         val repository = object : LibrarySearchRepository {
             override suspend fun search(query: String, bookId: String?): List<LibrarySearchResult> = emptyList()
 
-            override fun searchUpdates(query: String, bookId: String?, resultPage: Int) = flow {
+            override fun searchUpdates(query: String, bookId: String?, cursor: LibrarySearchCursor?) = flow {
+                val resultPage = if (cursor == null) 0 else 1
                 if (resultPage == 1 && failPage) error("unavailable")
-                emit(LibrarySearchUpdate(listOf(result("$resultPage")), true, resultPage == 0))
+                emit(LibrarySearchUpdate(listOf(result("$resultPage")), true, pageBoundary(query, cursor)))
             }
         }
         val controller = LibrarySearchController(repository, this, debounceMs = 0L)
@@ -145,3 +177,6 @@ private fun result(id: String): LibrarySearchResult =
         title = id,
         snippet = id,
     )
+
+private fun pageBoundary(query: String, previous: LibrarySearchCursor?): LibrarySearchCursor? =
+    if (previous == null) LibrarySearchCursor(query, null, 20L, null, null) else null

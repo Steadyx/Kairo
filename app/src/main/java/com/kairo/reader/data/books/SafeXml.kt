@@ -113,7 +113,7 @@ internal object SafeXml {
     ) {
         // Android's XML provider varies by API level. DOCTYPE and entity features above are
         // mandatory; these JAXP properties add defense in depth where the provider supports them.
-        runCatching { setAttribute(name, value) }
+        runCatching { setAttribute(name, value) }.fold(onSuccess = {}, onFailure = {})
     }
 }
 
@@ -133,8 +133,14 @@ internal fun Element.directChildElements(): List<Element> {
 internal fun Element.directChildrenNamed(localName: String): List<Element> =
     directChildElements().filter { child -> child.localNameValue().equals(localName, ignoreCase = true) }
 
-internal fun Element.firstDirectChildNamed(localName: String): Element? =
-    directChildrenNamed(localName).firstOrNull()
+internal fun Element.firstDirectChildNamed(localName: String): Element? {
+    val nodes = childNodes
+    for (index in 0 until nodes.length) {
+        val node = nodes.item(index)
+        if (node is Element && node.localNameValue().equals(localName, ignoreCase = true)) return node
+    }
+    return null
+}
 
 internal fun Element.descendantsNamed(localName: String): List<Element> {
     val result = mutableListOf<Element>()
@@ -162,6 +168,6 @@ internal fun Element.attributeByLocalName(localName: String): String? {
 
 internal fun Node.normalizedText(): String? =
     textContent
-        ?.replace(Regex("\\s+"), " ")
+        ?.replace(REDUNDANT_WHITESPACE, " ")
         ?.trim()
         ?.takeIf(String::isNotBlank)

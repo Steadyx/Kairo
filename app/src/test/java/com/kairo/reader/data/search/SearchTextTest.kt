@@ -32,6 +32,16 @@ class SearchTextTest {
     }
 
     @Test
+    fun incrementalCodePointOffsetsMatchPrefixCountsEvenAtSurrogateBoundaries() {
+        val text = "😀a😀b"
+        for (start in 0..text.length) {
+            for (end in start..text.length) {
+                assertEquals(text.codePointCount(0, end) - text.codePointCount(0, start), text.codePointAdvance(start, end))
+            }
+        }
+    }
+
+    @Test
     fun snippetAddsEllipsesAndNormalizesWhitespace() {
         val text = "Before words\n\nThe searched phrase appears after words"
 
@@ -165,6 +175,16 @@ class SearchTextTest {
             )
 
         assertEquals(1..2, resolveSearchResultTokenRange(result, plainText, tokens))
+    }
+
+    @Test
+    fun queryLimitKeepsWholeCharactersAndNormalizesOnce() {
+        val prefix = "x".repeat(LibrarySearchConstraints.MAX_QUERY_LENGTH - 2)
+        assertEquals(prefix + "😀", (prefix + "😀more").limitSearchQuery())
+        val raw = "$prefix 😀more"
+        assertEquals("$prefix ", raw.limitSearchQuery())
+        assertEquals(prefix, normalizeLibrarySearchQuery(raw))
+        assertEquals(prefix, normalizeLibrarySearchQuery(raw.limitSearchQuery()))
     }
 
     @Test

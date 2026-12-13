@@ -37,6 +37,7 @@ internal data class ContextTickerFocusAlignment(val startOffset: Int, val endExc
 internal fun RsvpContextStage(
     verticalBias: Float,
     modifier: Modifier = Modifier,
+    controlsHeightPx: Int = 0,
     pausedContext: @Composable () -> Unit = {},
     focus: @Composable () -> Unit,
 ) {
@@ -51,12 +52,16 @@ internal fun RsvpContextStage(
     ) { measurables, constraints ->
         val focusRow = measurables[0].measure(constraints.copy(minHeight = 0))
         val gap = CONTEXT_ROW_GAP.roundToPx()
-        val focusY = (
-            (constraints.maxHeight - focusRow.height) *
-                ((verticalBias.coerceIn(VERTICAL_BIAS_MIN, VERTICAL_BIAS_MAX) + 1f) / 2f)
-            ).roundToInt()
+        val available = (constraints.maxHeight - controlsHeightPx).coerceAtLeast(0)
+        val focusY = resolveFocusTop(
+            viewport = constraints.maxHeight,
+            controls = controlsHeightPx,
+            word = focusRow.height,
+            bias = verticalBias,
+            clearance = CONTROLS_ORP_CLEARANCE.roundToPx(),
+        )
         val above = (focusY - gap).coerceAtLeast(0)
-        val below = (constraints.maxHeight - focusY - focusRow.height - gap).coerceAtLeast(0)
+        val below = (available - focusY - focusRow.height - gap).coerceAtLeast(0)
         val panel = measurables[1].measure(constraints.copy(minHeight = 0, maxHeight = maxOf(above, below)))
         layout(constraints.maxWidth, constraints.maxHeight) {
             focusRow.placeRelative(0, focusY)
@@ -70,3 +75,10 @@ internal fun RsvpContextStage(
 }
 
 private val CONTEXT_ROW_GAP = 16.dp
+
+// Keep the reading position unless the measured pause panel would cover it.
+internal fun resolveFocusTop(viewport: Int, controls: Int, word: Int, bias: Float, clearance: Int): Int {
+    val desired = ((viewport - word) * ((bias.coerceIn(VERTICAL_BIAS_MIN, VERTICAL_BIAS_MAX) + 1f) / 2f)).roundToInt()
+    val bottom = if (controls > 0) viewport - controls - clearance else viewport
+    return desired.coerceIn(0, (bottom - word).coerceAtLeast(0))
+}

@@ -95,7 +95,11 @@ internal object ReadingDemandAnalyzer {
             }
         }
         return expanded.map { entry ->
-            val demand = demands[entry.originalIndex]
+            val demand = if (entry.originalEndExclusive > entry.originalIndex + 1) {
+                analyze(entry.token, policy)
+            } else {
+                demands[entry.originalIndex]
+            }
             entry.copy(
                 readingDemand = demand?.copy(
                     share = displayedLength(entry.token).toDouble() / sourceLengths.getValue(entry.originalIndex),

@@ -10,7 +10,7 @@ For a local debug device, migrate the data with:
 
 ```bash
 ./scripts/migrate-app-id-data.sh export
-./gradlew :app:installDebug
+./gradlew :app:installPlayDebug
 ./scripts/migrate-app-id-data.sh restore
 ```
 

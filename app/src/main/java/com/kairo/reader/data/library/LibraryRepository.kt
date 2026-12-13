@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 interface LibraryRepository {
     fun observeLibrary(): Flow<List<Book>>
 
-    suspend fun import(uri: Uri): BookImportResult
+    suspend fun import(uri: Uri, displayName: String? = null): BookImportResult
 
     suspend fun importUrl(rawUrl: String): BookImportResult
 

@@ -22,8 +22,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kairo.reader.BuildConfig
 import com.kairo.reader.R
 import com.kairo.reader.TestActivity
+import com.kairo.reader.core.model.UserPreferences
 import com.kairo.reader.ui.theme.KairoTheme
 import com.kairo.reader.ui.tutorial.StartingTutorialOverlayState
 import com.kairo.reader.ui.tutorial.StartingTutorialTargetIds
@@ -40,6 +42,25 @@ class SettingsHomeScreenTest {
     val composeRule = createAndroidComposeRule<TestActivity>()
 
     @Test
+    fun homeReflectsCurrentProfileAndFocusState() {
+        val prefs = mutableStateOf(UserPreferences())
+        composeRule.setContent {
+            KairoTheme { SettingsHomeScreen(actions = settingsHomeActions(), preferences = prefs.value) }
+        }
+        fun row(id: Int) = composeRule.onNodeWithText(composeRule.activity.getString(id))
+        row(R.string.rsvp_profile_balanced).assertHasClickAction()
+        row(R.string.settings_off).assertHasClickAction()
+        composeRule.runOnIdle {
+            prefs.value = prefs.value.copy(
+                rsvpConfig = prefs.value.rsvpConfig.copy(longWordChars = prefs.value.rsvpConfig.longWordChars + 1),
+                focusModeEnabled = true,
+            )
+        }
+        row(R.string.rsvp_profile_custom).assertHasClickAction()
+        row(R.string.settings_on).assertHasClickAction()
+    }
+
+    @Test
     fun themeRowOpensDedicatedStudio() {
         var opened = false
         composeRule.setContent {
@@ -51,7 +72,7 @@ class SettingsHomeScreenTest {
     }
 
     @Test
-    fun checkForUpdatesRow_requestsUpdateCheck() {
+    fun checkForUpdatesRow_onlyOffersUpdateChecksOnPlay() {
         var updateCheckRequested = false
 
         composeRule.setContent {
@@ -64,9 +85,12 @@ class SettingsHomeScreenTest {
 
         val checkForUpdatesTitle =
             composeRule.activity.getString(R.string.update_check_title)
-        composeRule
-            .onNodeWithText(checkForUpdatesTitle)
-            .performScrollTo()
+        val row = composeRule.onNodeWithText(checkForUpdatesTitle)
+        if (BuildConfig.FLAVOR == "fdroid") {
+            row.assertDoesNotExist()
+            return
+        }
+        row.performScrollTo()
             .assertHasClickAction()
             .assertHeightIsAtLeast(76.dp)
             .performClick()

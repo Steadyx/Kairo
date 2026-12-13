@@ -1,5 +1,6 @@
 package com.kairo.reader.ui.settings
 
+import com.kairo.reader.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,8 +44,17 @@ class SettingsSearchTest {
     @Test
     fun catalogHasUniqueStableIdsAndCoversEveryPage() {
         assertEquals(settingsSearchEntries.size, settingsSearchEntries.map { it.id }.distinct().size)
-        assertEquals(SettingsSearchPage.entries.toSet(), settingsSearchEntries.map { it.page }.toSet())
+        val expected = SettingsSearchPage.entries.toMutableSet()
+        if (BuildConfig.FLAVOR == "fdroid") expected.remove(SettingsSearchPage.UPDATES)
+        assertEquals(expected, settingsSearchEntries.map { it.page }.toSet())
         assertTrue(settingsSearchEntries.all { it.id.matches(Regex("[a-z0-9_.]+")) })
+    }
+
+    @Test
+    fun updateSearchEntryIsOnlyAvailableInPlayBuilds() {
+        val update = settingsSearchEntryForId("updates.update_check_title")
+        assertEquals(BuildConfig.FLAVOR == "play", update?.page == SettingsSearchPage.UPDATES)
+        assertEquals(SettingsSearchPage.CHANGELOG, settingsSearchEntryForId("changelog.whats_new")?.page)
     }
 
     private fun document(

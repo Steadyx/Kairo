@@ -3,9 +3,12 @@ package com.kairo.reader.ui.rsvp
 import android.graphics.Bitmap
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kairo.reader.R
@@ -38,6 +42,34 @@ import org.junit.runner.RunWith
 class RsvpDeviceSmokeTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<TestActivity>()
+
+    @Test
+    fun quickSettingsExposeSpeedAndSizeAndOpenTheFullReadingControls() {
+        val fixture = RsvpDeviceFixture(listOf(word("One"), word("two")), config())
+        fixture.state = fixture.state.copy(initialIsPlaying = false)
+        show(fixture)
+        awaitLoaded(fixture)
+        click(R.string.content_desc_settings)
+        val resources = composeRule.activity.resources
+        fun row(id: Int) = composeRule.onNodeWithText(resources.getString(id))
+        fun SemanticsNodeInteraction.reveal(): SemanticsNodeInteraction {
+            if (!isDisplayed()) performScrollTo()
+            return assertIsDisplayed()
+        }
+
+        capture("quick-settings")
+        for (title in listOf(R.string.rsvp_reading_speed_title, R.string.rsvp_text_size_title)) {
+            row(title).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription(resources.getString(title)).assertIsDisplayed().assertIsEnabled()
+        }
+        row(R.string.rsvp_positioning_mode_title).assertDoesNotExist()
+        row(R.string.rsvp_quick_appearance_title).assertIsDisplayed().performClick()
+        row(R.string.rsvp_positioning_mode_title).reveal()
+        row(R.string.rsvp_settings_title).reveal().performClick()
+        row(R.string.rsvp_words_at_once_title).reveal()
+        click(R.string.action_back)
+        row(R.string.rsvp_quick_settings_title).assertIsDisplayed()
+    }
 
     @Test
     fun hyphenatedWordStartsAtBeginningAndResumesAtSavedPart() {

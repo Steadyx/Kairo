@@ -15,12 +15,27 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
 
+/** Move time between two displayed beats before ramps and blink separation. */
+internal fun takeLeadTimeMs(frames: MutableList<RsvpFrame>, config: RsvpConfig): Long {
+    val previous = frames.lastOrNull() ?: return 0L
+    val lead = previous.tokens.singleOrNull() ?: return 0L
+    if (!config.useProsodyPacing || previous.endsPhrase || lead.authorEmphasis || lead.type != TokenType.WORD) return 0L
+    val available = previous.durationMs - previous.protectedWordMs - max(wordFloorMs(lead, config), MIN_FRAME_MS)
+    val transfer = min(available, (config.tempoMsPerWord * LEAD_SHARE * config.prosodyStrength).roundToLong())
+    if (transfer <= 0L) return 0L
+    frames[frames.lastIndex] = previous.copy(durationMs = previous.durationMs - transfer)
+    return transfer
+}
+
+private const val LEAD_SHARE = 0.09
+
 internal fun applyPlaybackEffects(
     frames: MutableList<RsvpFrame>,
     config: RsvpConfig,
     startFrameIndex: Int = 0,
+    sourceWordProgress: DoubleArray? = null,
 ) {
-    RsvpSessionTimingPolicy.applyInitialSessionRamps(frames = frames, config = config, startFrameIndex = startFrameIndex)
+    RsvpSessionTimingPolicy.applyInitialSessionRamps(frames, config, startFrameIndex, sourceWordProgress)
     applyBlinkSeparation(frames, config)
 }
 
@@ -98,8 +113,7 @@ private fun splitFrameForBlink(
     }
 }
 
-private fun List<Token>.singleWordOrNull(): Token? =
-    filter { it.type == TokenType.WORD }.singleOrNull()
+private fun List<Token>.singleWordOrNull(): Token? = singleOrNull { it.type == TokenType.WORD }
 
 internal fun blinkPunctuationFactor(tokens: List<Token>): Double {
     val hasMidPause =

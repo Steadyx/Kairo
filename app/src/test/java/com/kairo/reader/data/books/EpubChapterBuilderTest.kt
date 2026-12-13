@@ -1,13 +1,50 @@
 package com.kairo.reader.data.books
 
+import com.kairo.reader.core.dispatchers.DefaultDispatcherProvider
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.tokenization.Tokenizer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 internal class EpubChapterBuilderTest : EpubParserTestBase() {
+    @Test
+    fun cancellationStopsProcessingBeforeTheNextChapterBatch() {
+        val visited = mutableListOf<Int>()
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                chapterBuilder.mapChapters((1..10).toList(), { 100 }) { chapter ->
+                    if (chapter == 2) throw CancellationException("Import cancelled")
+                    visited.add(chapter)
+                }
+            }
+        }
+        assertFalse(10 in visited)
+    }
+
+    @Test
+    fun mixedChapterSizesKeepSpineOrderAndAnchorOffsetsAcrossBatches() = runBlocking {
+        val builder = EpubChapterBuilder(contentRewriter, navigationClassifier, DefaultDispatcherProvider().default)
+        val order = listOf(5, 1, 4, 7, 2, 3, 6).map { "chapter$it.xhtml" }
+        val entries = order.reversed().associateWith { path ->
+            val text = if (path == "chapter2.xhtml") "long ".repeat(30_000) else "short "
+            """<p>$text<span id="end">$path</span></p>""".toByteArray()
+        }
+
+        val chapters = builder.buildWithResult(entries, emptyMap(), order).chapters
+
+        assertEquals(order, chapters.map { it.pathLower })
+        chapters.forEachIndexed { index, parsed ->
+            assertEquals(index, parsed.chapter.index)
+            val offset = parsed.anchorOffsets.getValue("end")
+            assertEquals(order[index], parsed.chapter.plainText.substring(offset))
+        }
+    }
+
     @Test
     fun buildFallbackChaptersUsesNaturalFilenameOrdering() {
         val entries =

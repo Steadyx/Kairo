@@ -32,6 +32,24 @@ class RsvpPlaybackStateTest {
     }
 
     @Test
+    fun exitingDuringPausedFrameReloadKeepsTheLastReadingPosition() {
+        val context = createContext(
+            frames = frameListAt(2),
+            tokens = listOf("the", "quiet", "harbour").map { Token(it, TokenType.WORD) },
+            isLoading = true,
+        )
+        context.runtime.apply {
+            isPlaying = false
+            frameIndex = 2
+            currentTokenIndex = 2
+            currentResumeCursor = 7
+        }
+        val position = currentResumePoint(context)
+        assertEquals(2, position.tokenIndex)
+        assertEquals(7, position.resumeCursor)
+    }
+
+    @Test
     fun ambientProgressOnlyShowsForPausedUncoveredSurface() {
         assertFalse(
             shouldShowAmbientProgressBar(

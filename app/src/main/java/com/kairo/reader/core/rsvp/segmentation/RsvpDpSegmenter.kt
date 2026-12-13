@@ -1,9 +1,9 @@
 package com.kairo.reader.core.rsvp.segmentation
 
-import com.kairo.reader.core.linguistics.ClauseDetector
 import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.rsvp.RsvpLanguagePolicy
 import com.kairo.reader.core.rsvp.analysis.PhraseChunkPairFeatures
+import com.kairo.reader.core.rsvp.analysis.RsvpWordLink
 import com.kairo.reader.core.rsvp.analysis.analyzePhraseChunkPair
 import com.kairo.reader.core.rsvp.analysis.isFunctionWord
 import com.kairo.reader.core.rsvp.analysis.isSemanticAnchor
@@ -139,7 +139,8 @@ internal object RsvpDpSegmenter {
         val visibleCharacters = visibleCodePointCount(token.text)
         val difficulty =
             if (languagePolicy == RsvpLanguagePolicy.ENGLISH) {
-                ((1.0 - wordEase(token, languagePolicy)) * RsvpSegmentationWeightsV2.FIXED_POINT_SCALE)
+                val recognition = atom.difficulty ?: (1.0 - wordEase(token, languagePolicy))
+                (recognition * RsvpSegmentationWeightsV2.FIXED_POINT_SCALE)
                     .roundToInt()
                     .coerceIn(0, RsvpSegmentationWeightsV2.FIXED_POINT_SCALE)
             } else {
@@ -184,6 +185,15 @@ internal object RsvpDpSegmenter {
             buildList {
                 if (languagePolicy == RsvpLanguagePolicy.ENGLISH) {
                     addAll(englishAffinityComponents(analyzePhraseChunkPair(left.token, right.token)))
+                    val linkScore = when (right.linkBefore) {
+                        RsvpWordLink.START -> -RsvpSegmentationWeightsV2.PHRASE_START_PENALTY
+                        RsvpWordLink.BIND -> RsvpSegmentationWeightsV2.BIND_AFFINITY
+                        RsvpWordLink.LEAD -> RsvpSegmentationWeightsV2.LEAD_AFFINITY
+                        RsvpWordLink.NONE -> 0
+                    }
+                    if (linkScore != 0 && (left.entitySpanId == null || left.entitySpanId != right.entitySpanId)) {
+                        add(RsvpScoreComponent(RsvpSegmentationReason.WORD_LINK, linkScore))
+                    }
                 } else {
                     addAll(universalAffinityComponents(left, right, languagePolicy))
                 }
@@ -209,10 +219,8 @@ internal object RsvpDpSegmenter {
         if (left.token.text.endsWith("-")) return false
         if (languagePolicy != RsvpLanguagePolicy.ENGLISH) return true
 
-        val leftLower = normalizeWord(left.token.text)
-        return !left.token.isClauseBoundary &&
-            !right.token.isClauseBoundary &&
-            !ClauseDetector.isCoordinatingConjunction(leftLower)
+        // A clause starter belongs to the following phrase. Never strand it on the previous one.
+        return !right.token.isClauseBoundary
     }
 
     private fun englishAffinityComponents(evidence: PhraseChunkPairFeatures): List<RsvpScoreComponent> =
@@ -303,12 +311,21 @@ internal object RsvpDpSegmenter {
         }
     }
 
+    private val measurementUnits = setOf(
+        "mm", "cm", "m", "km", "mg", "g", "kg", "ml", "mL", "L", "ms", "s", "min", "h",
+        "Hz", "kHz", "MHz", "GHz", "W", "kW", "kWh", "V", "MB", "GB", "TB", "mph", "ft", "lb", "lbs",
+    )
+    private val quantity = Regex("""-?\d+(?:[.,]\d+)*""")
+
     private fun annotationAffinityComponents(
         left: RsvpAtom,
         right: RsvpAtom,
         languagePolicy: RsvpLanguagePolicy,
     ): List<RsvpScoreComponent> =
         buildList {
+            if (right.token.text in measurementUnits && quantity.matches(left.token.text)) {
+                add(RsvpScoreComponent(RsvpSegmentationReason.MEASUREMENT, RsvpSegmentationWeightsV2.MEASUREMENT_AFFINITY))
+            }
             if (left.entitySpanId != null && left.entitySpanId == right.entitySpanId) {
                 add(
                     RsvpScoreComponent(
@@ -412,6 +429,13 @@ internal object RsvpDpSegmenter {
             }
         return buildList {
             addAll(internalComponents)
+            // Reward the whole expression ("a few minutes") only if all three words actually fit.
+            if ((position + 2 until position + width).any { end ->
+                    window.atoms[end - 1].linkBefore == RsvpWordLink.LEAD && window.atoms[end].linkBefore == RsvpWordLink.BIND
+                }
+            ) {
+                add(RsvpScoreComponent(RsvpSegmentationReason.COMPLETE_PHRASE, RsvpSegmentationWeightsV2.COMPLETE_PHRASE_AFFINITY))
+            }
             if (loadExcess > 0) {
                 add(
                     RsvpScoreComponent(

@@ -132,7 +132,7 @@ class RsvpFramePreparationTest {
         }
         val handoff = async { awaitRsvpChapterHandoff(full, full, runtime, book, config, delayed) }
         runCurrent()
-        requireNotNull(runtime.activatePreparedChapter).invoke()
+        assertSame(full, requireNotNull(runtime.activatePreparedChapter).invoke())
         release.complete(Unit)
 
         assertSame("A stale paused handoff must not replace the chapter activated by navigation", full, handoff.await())

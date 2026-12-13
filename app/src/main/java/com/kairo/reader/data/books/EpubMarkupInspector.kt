@@ -38,6 +38,7 @@ internal object EpubMarkupInspector {
 
     private val SKIP_TEXT_TAGS = setOf("script", "style", "noscript")
     private val PLAIN_TEXT_SKIP_TAGS = SKIP_TEXT_TAGS + setOf("head", "title", "meta", "link")
+    private val TOKEN_SEPARATOR = Regex("\\s+")
     private val PAGE_BREAK_CLASS_TOKENS = setOf("pagebreak", "page-break")
     private val PAGE_BREAK_TYPES = setOf("pagebreak", "doc-pagebreak")
     private const val PAGE_BREAK_MARKER = '\u000C'
@@ -179,6 +180,8 @@ internal object EpubMarkupInspector {
             }
     }
 
+    fun isBlockElement(name: String): Boolean = name in BLOCK_ELEMENTS
+
     private fun appendPlainText(
         node: EpubMarkupNode,
         out: StringBuilder,
@@ -199,7 +202,7 @@ internal object EpubMarkupInspector {
                     return
                 }
 
-                val isBlock = BLOCK_ELEMENTS.contains(node.name)
+                val isBlock = isBlockElement(node.name)
                 if (isBlock) appendLineBreak(out)
                 node.children.forEach { child ->
                     appendPlainText(child, out, onElementStart)
@@ -257,14 +260,14 @@ internal object EpubMarkupInspector {
     private fun hasPageBreakType(value: String): Boolean {
         if (value.isBlank()) return false
         return value
-            .split(Regex("\\s+"))
+            .split(TOKEN_SEPARATOR)
             .any { token -> token.lowercase(Locale.ROOT) in PAGE_BREAK_TYPES }
     }
 
     private fun hasPageBreakClass(value: String): Boolean {
         if (value.isBlank()) return false
         return value
-            .split(Regex("\\s+"))
+            .split(TOKEN_SEPARATOR)
             .any { token -> token.lowercase(Locale.ROOT) in PAGE_BREAK_CLASS_TOKENS }
     }
 

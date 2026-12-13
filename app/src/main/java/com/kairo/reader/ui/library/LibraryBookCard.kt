@@ -22,6 +22,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +37,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -69,15 +71,10 @@ internal fun LibraryCard(
     Card(
         onClick = { onOpen(book) },
         modifier = Modifier.fillMaxWidth(),
-        shape =
-        if (compactLandscape) {
-            MaterialTheme.shapes.large
-        } else {
-            MaterialTheme.shapes.largeIncreased
-        },
+        shape = MaterialTheme.shapes.medium,
         colors =
         CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -154,12 +151,17 @@ internal fun LibraryCard(
                         } else {
                             percentCompleteLabel
                         }
+                    if (stats.percentComplete > 0 && !book.isCompleted) {
+                        LinearProgressIndicator(
+                            progress = { stats.percentComplete / 100f },
+                            modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                            drawStopIndicator = {},
+                        )
+                    }
                     Text(
                         text = label,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (book.isCompleted) {

@@ -2,6 +2,7 @@ package com.kairo.reader.ui.settings
 
 import android.content.res.Resources
 import androidx.annotation.StringRes
+import com.kairo.reader.BuildConfig
 import com.kairo.reader.R
 import java.text.Normalizer
 import java.util.Locale
@@ -33,7 +34,16 @@ enum class SettingsSearchPage(@StringRes val titleRes: Int) {
 }
 
 internal val settingsSearchEntries = themeSearchEntries + rsvpSearchEntries + readerSearchEntries + bionicSearchEntries +
-    focusSearchEntries + infoSearchEntries + languageSearchEntries + updatesSearchEntries + tutorialSearchEntries + resetSearchEntries
+    focusSearchEntries + infoSearchEntries + languageSearchEntries +
+    updatesSearchEntries.filter { BuildConfig.HAS_IN_APP_UPDATES || it.page != SettingsSearchPage.UPDATES } +
+    tutorialSearchEntries + resetSearchEntries
+
+internal fun settingsSearchEntryForId(id: String?): SettingsSearchEntry? {
+    if (id == null) return null
+    // Both former phrase controls now open Words at once, including restored navigation entries.
+    val targetId = if (id == "rsvp.rsvp_phrase_chunk_size_title") "rsvp.rsvp_phrase_chunking_title" else id
+    return settingsSearchEntries.find { it.id == targetId }
+}
 
 internal data class SettingsSearchDocument(
     val entry: SettingsSearchEntry,

@@ -202,7 +202,7 @@ class RsvpFrameRepositoryImpl(
                     chapterStartIndex,
                     options,
                 )
-            }
+            }.fold(onSuccess = {}, onFailure = {})
         }
     }
 
@@ -246,13 +246,12 @@ class RsvpFrameRepositoryImpl(
         val frames = withContext(previewDispatcher) {
             val generated = engine.generateFrames(previewTokens, safeStartIndex, config, options)
             val visible = generated.filter { it.displayOriginalEndExclusive <= visibleEndExclusive }
-            if (visible.isNotEmpty() || !config.enablePhraseChunking) {
+            if (visible.isNotEmpty() || generated.isEmpty()) {
                 visible
             } else {
-                // A tiny preview budget can bisect the first scored group. Ask the same model
-                // for single-word units until full frames arrive; never expose lookahead text.
+                // A tiny preview can bisect even a single expression such as 9:30.
                 engine.generateFrames(
-                    previewTokens,
+                    tokens.subList(0, visibleEndExclusive),
                     safeStartIndex,
                     config.copy(enablePhraseChunking = false),
                     options,

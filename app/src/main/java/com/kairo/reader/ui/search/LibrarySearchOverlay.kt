@@ -49,6 +49,7 @@ import com.kairo.reader.core.model.LibrarySearchResult
 import com.kairo.reader.core.model.LibrarySearchResultKind
 import com.kairo.reader.data.search.LibrarySearchConstraints
 import com.kairo.reader.data.search.LibrarySearchState
+import com.kairo.reader.data.search.limitSearchQuery
 import com.kairo.reader.data.search.normalizeLibrarySearchQuery
 
 @Composable
@@ -63,7 +64,7 @@ fun LibrarySearchOverlay(
     onOpenResult: (LibrarySearchResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val cappedInitialQuery = remember(initialQuery) { initialQuery.take(LibrarySearchConstraints.MAX_QUERY_LENGTH) }
+    val cappedInitialQuery = remember(initialQuery) { initialQuery.limitSearchQuery() }
     var query by rememberSaveable { mutableStateOf(cappedInitialQuery) }
     val cancelAndDismiss = {
         onQuery("")
@@ -96,7 +97,7 @@ fun LibrarySearchOverlay(
                 }
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it.take(LibrarySearchConstraints.MAX_QUERY_LENGTH) },
+                    onValueChange = { query = it.limitSearchQuery() },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(hint) },
                     singleLine = true,

@@ -26,20 +26,22 @@ import com.kairo.reader.ui.navigation.KairoRoutes
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jsoup.HttpStatusException
 
-private const val IMPORT_COMPLETE_HOLD_MS = 200L
-private const val URL_IMPORT_COMPLETE_HOLD_MS = 40L
 private const val IMPORT_PROGRESS_UPDATE_MS = 120L
 private const val IMPORT_PROGRESS_FAST_CAP = 0.92f
 private const val IMPORT_PROGRESS_SLOW_CAP = 0.985f
@@ -145,7 +147,10 @@ internal sealed interface ImportCoordinatorEvent {
     data class OpenReader(val bookId: String) : ImportCoordinatorEvent
 }
 
-internal class ImportCoordinatorViewModel(private val container: KairoApplication,) : ViewModel() {
+internal class ImportCoordinatorViewModel(
+    private val container: KairoApplication,
+    private val lookupFileName: (Uri) -> String? = { resolveImportFileName(container, it) },
+) : ViewModel() {
     private val _state = MutableStateFlow(ImportUiState())
     val state: StateFlow<ImportUiState> = _state.asStateFlow()
 
@@ -153,11 +158,13 @@ internal class ImportCoordinatorViewModel(private val container: KairoApplicatio
     val events = _events.receiveAsFlow()
 
     private val resources: Resources = container.resources
-    private var importProgressJob: Job? = null
 
     fun importFile(uri: Uri): Boolean =
-        handleImport(resolveImportFileName(container, uri)) {
-            container.libraryRepository.import(uri)
+        handleImport {
+            val displayName = lookupFileName(uri)
+            currentCoroutineContext().ensureActive()
+            _state.update { it.copy(fileName = displayName) }
+            container.libraryRepository.import(uri, displayName)
         }
 
     fun importUrl(
@@ -166,7 +173,6 @@ internal class ImportCoordinatorViewModel(private val container: KairoApplicatio
     ): Boolean =
         handleImport(
             displayName = resolveImportUrlName(rawUrl),
-            completionHoldMs = URL_IMPORT_COMPLETE_HOLD_MS,
             onImported = { importResult ->
                 if (openReaderOnSuccess) {
                     emitEvent(ImportCoordinatorEvent.OpenReader(importResult.book.id.value))
@@ -182,7 +188,6 @@ internal class ImportCoordinatorViewModel(private val container: KairoApplicatio
     ): Boolean =
         handleImport(
             displayName = request.title?.takeIf(String::isNotBlank),
-            completionHoldMs = URL_IMPORT_COMPLETE_HOLD_MS,
             onImported = { importResult ->
                 if (openReaderOnSuccess) {
                     emitEvent(ImportCoordinatorEvent.OpenReader(importResult.book.id.value))
@@ -193,8 +198,7 @@ internal class ImportCoordinatorViewModel(private val container: KairoApplicatio
         }
 
     private fun handleImport(
-        displayName: String?,
-        completionHoldMs: Long = IMPORT_COMPLETE_HOLD_MS,
+        displayName: String? = null,
         onImported: (BookImportResult) -> Unit = {},
         importBook: suspend () -> BookImportResult,
     ): Boolean {
@@ -205,23 +209,12 @@ internal class ImportCoordinatorViewModel(private val container: KairoApplicatio
                 progress = 0f,
                 fileName = displayName,
             )
-        importProgressJob?.cancel()
-        importProgressJob =
-            viewModelScope.launch {
-                driveImportProgress { progress ->
-                    _state.value = _state.value.copy(progress = progress)
-                }
+        viewModelScope.launch {
+            val result = try {
+                importWithProgress(importBook)
+            } finally {
+                _state.value = ImportUiState()
             }
-        viewModelScope.launch(container.dispatcherProvider.io) {
-            val result = runCatching { importBook() }
-            importProgressJob?.cancel()
-            if (result.isSuccess) {
-                _state.value = _state.value.copy(progress = 1f)
-                if (completionHoldMs > 0L) {
-                    delay(completionHoldMs)
-                }
-            }
-            _state.value = ImportUiState()
             result.onSuccess { importResult ->
                 val book = importResult.book
                 if (importResult.alreadyImported) {
@@ -263,6 +256,23 @@ internal class ImportCoordinatorViewModel(private val container: KairoApplicatio
         return true
     }
 
+    private suspend fun importWithProgress(
+        importBook: suspend () -> BookImportResult,
+    ): Result<BookImportResult> = coroutineScope {
+        val progressJob = launch {
+            driveImportProgress { progress ->
+                _state.update { it.copy(progress = progress) }
+            }
+        }
+        try {
+            runCatching {
+                withContext(container.dispatcherProvider.io) { importBook() }
+            }.onFailure { if (it is CancellationException) throw it }
+        } finally {
+            progressJob.cancel()
+        }
+    }
+
     private fun emitEvent(event: ImportCoordinatorEvent) {
         _events.trySend(event)
     }
@@ -286,7 +296,7 @@ private fun resolveImportFileName(
     uri: Uri,
 ): String? =
     runCatching {
-        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (cursor.moveToFirst() && nameIndex >= 0) {
                 cursor.getString(nameIndex)
@@ -341,7 +351,6 @@ private fun Throwable.rootCause(): Throwable {
 
 private suspend fun driveImportProgress(onUpdate: (Float) -> Unit) {
     var progress = 0f
-    onUpdate(progress)
     while (currentCoroutineContext().isActive && progress < IMPORT_PROGRESS_SLOW_CAP) {
         delay(IMPORT_PROGRESS_UPDATE_MS)
         progress =

@@ -4,11 +4,17 @@ import com.kairo.reader.core.model.LibrarySearchResult
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.text.TokenTextPositionResolver
 
+internal fun String.limitSearchQuery(): String {
+    val capped = take(LibrarySearchConstraints.MAX_QUERY_LENGTH)
+    return if (capped.lastOrNull()?.isHighSurrogate() == true) capped.dropLast(1) else capped
+}
+
 fun normalizeLibrarySearchQuery(query: String): String =
     query
         .take(LibrarySearchConstraints.MAX_RAW_QUERY_LENGTH)
-        .trim()
-        .take(LibrarySearchConstraints.MAX_QUERY_LENGTH)
+        .trimStart()
+        .limitSearchQuery()
+        .trimEnd()
 
 internal fun String.toSqlLikePattern(): String =
     "%" +
@@ -35,6 +41,13 @@ internal fun findSearchMatchOffsets(
     return offsets
 }
 
+// Equivalent to codePointCount(0, end) - codePointCount(0, start) without scanning
+// the prefix twice, even for offsets between surrogate units.
+internal fun String.codePointAdvance(start: Int, end: Int): Int {
+    val splitPair = start in 1 until end && Character.isSurrogatePair(this[start - 1], this[start])
+    return codePointCount(start, end) - if (splitPair) 1 else 0
+}
+
 internal fun buildSearchSnippet(
     text: String,
     matchOffset: Int,
@@ -47,17 +60,21 @@ internal fun buildSearchSnippet(
             .coerceAtMost(text.length.toLong())
             .toInt()
     val boundedContextCharacters = contextCharacters.coerceAtLeast(0)
+    // At most two UTF-16 units per code point: looking farther cannot affect the snippet.
+    val maxContextUnits = boundedContextCharacters.toLong() * Character.charCount(Character.MAX_CODE_POINT)
+    val windowStart = (boundedMatchOffset - maxContextUnits).coerceAtLeast(0).toInt()
+    val windowEnd = (boundedMatchEnd + maxContextUnits).coerceAtMost(text.length.toLong()).toInt()
     val start =
         text.offsetByCodePoints(
             boundedMatchOffset,
-            -minOf(boundedContextCharacters, text.codePointCount(0, boundedMatchOffset)),
+            -minOf(boundedContextCharacters, text.codePointCount(windowStart, boundedMatchOffset)),
         )
     val end =
         text.offsetByCodePoints(
             boundedMatchEnd,
-            minOf(boundedContextCharacters, text.codePointCount(boundedMatchEnd, text.length)),
+            minOf(boundedContextCharacters, text.codePointCount(boundedMatchEnd, windowEnd)),
         )
-    val body = text.substring(start, end).replace(Regex("\\s+"), " ").trim()
+    val body = text.substring(start, end).replace(SNIPPET_WHITESPACE, " ").trim()
     return buildString {
         if (start > 0) append(ELLIPSIS)
         append(body)
@@ -142,3 +159,4 @@ internal fun fairMergeSearchResults(
 }
 
 private const val ELLIPSIS = "…"
+private val SNIPPET_WHITESPACE = Regex("\\s+")
