@@ -180,6 +180,8 @@ internal object EpubMarkupInspector {
             }
     }
 
+    fun isBlockElement(name: String): Boolean = name in BLOCK_ELEMENTS
+
     private fun appendPlainText(
         node: EpubMarkupNode,
         out: StringBuilder,
@@ -200,7 +202,7 @@ internal object EpubMarkupInspector {
                     return
                 }
 
-                val isBlock = BLOCK_ELEMENTS.contains(node.name)
+                val isBlock = isBlockElement(node.name)
                 if (isBlock) appendLineBreak(out)
                 node.children.forEach { child ->
                     appendPlainText(child, out, onElementStart)

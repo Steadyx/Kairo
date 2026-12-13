@@ -288,7 +288,7 @@ internal class EpubContentRewriter {
         )
     }
 
-    private fun normalizePlainText(text: String): String =
+    fun normalizePlainText(text: String): String =
         normalizePlainTextWhitespace(text)
             .let(::trimPlainTextPreservingPageBreak)
 

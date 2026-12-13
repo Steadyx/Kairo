@@ -11,6 +11,20 @@ import org.junit.Test
 
 class DocxParserEngineTest {
     @Test
+    fun parseKeepsPlainAndFormattedParagraphsConsistent() {
+        val document = """
+            <w:document xmlns:w="word"><w:body>
+              <w:p><w:pPr><w:numPr/></w:pPr><w:r><w:t>A &amp; B</w:t><w:tab/><w:t>&lt;C&gt;</w:t></w:r></w:p>
+              <w:p><w:r><w:rPr><w:b/></w:rPr><w:t>After</w:t><w:br/><w:t>break</w:t></w:r></w:p>
+            </w:body></w:document>
+        """.trimIndent()
+        val chapter = DocxParserEngine.parse(request(imageDocx(document))).chapters.single()
+
+        assertEquals("• A & B <C>\n\nAfter\nbreak", chapter.plainText)
+        assertEquals(EpubContentRewriter().extractPlainText(chapter.htmlContent), chapter.plainText)
+    }
+
+    @Test
     fun parseKeepsImageOnlyContentBeforeNextChapter() {
         val document = """
             <w:document xmlns:w="word" xmlns:r="rels" xmlns:a="drawing"><w:body>
