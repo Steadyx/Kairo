@@ -10,6 +10,7 @@ import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.rsvp.analysis.ReadingDemandAnalyzer
 import com.kairo.reader.core.rsvp.analysis.RsvpPhraseBoundaries
 import com.kairo.reader.core.rsvp.analysis.RsvpTokenAnalysis
+import com.kairo.reader.core.rsvp.analysis.RsvpWordLink
 import com.kairo.reader.core.rsvp.analysis.RsvpWordPartSupport
 import com.kairo.reader.core.rsvp.analysis.analyzeExpandedTokens
 import com.kairo.reader.core.rsvp.analysis.nextTokenAfter
@@ -31,6 +32,7 @@ import com.kairo.reader.core.rsvp.engine.SKIPPABLE_BOUNDARY_PUNCTUATION
 import com.kairo.reader.core.rsvp.engine.applyPlaybackEffects
 import com.kairo.reader.core.rsvp.engine.buildUnit
 import com.kairo.reader.core.rsvp.engine.normalizedForPlayback
+import com.kairo.reader.core.rsvp.engine.takeLeadTimeMs
 import com.kairo.reader.core.rsvp.segmentation.RsvpAtomStream
 import com.kairo.reader.core.rsvp.segmentation.RsvpDialogueRole
 import com.kairo.reader.core.rsvp.segmentation.RsvpDpSegmenter
@@ -443,10 +445,17 @@ private fun RsvpGenerationContext.appendReadingFrame(cursor: Int): Int? {
             ),
         )
 
+    val leadMs = if (atomStream.atoms[wordCursor].linkBefore == RsvpWordLink.LEAD &&
+        analysis.thoughtCues[wordCursor - 1]?.protectedEmphasis == false
+    ) {
+        takeLeadTimeMs(frames, config)
+    } else {
+        0L
+    }
     frames +=
         RsvpFrame(
             tokens = frameTokens,
-            durationMs = timing.durationMs,
+            durationMs = timing.durationMs + leadMs,
             punctuationHoldMs = timing.punctuationHoldMs,
             protectedWordMs = timing.protectedWordMs,
             originalTokenIndex = frameOriginalIndex,

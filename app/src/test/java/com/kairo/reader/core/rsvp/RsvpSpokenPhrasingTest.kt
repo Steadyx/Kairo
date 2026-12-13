@@ -2,9 +2,12 @@ package com.kairo.reader.core.rsvp
 
 import com.kairo.reader.core.model.BlinkMode
 import com.kairo.reader.core.model.Chapter
+import com.kairo.reader.core.model.RsvpFrame
+import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.joinTokensForDisplay
 import com.kairo.reader.core.rsvp.analysis.RsvpThoughtPlan
 import com.kairo.reader.core.rsvp.engine.ExpandedToken
+import com.kairo.reader.core.rsvp.engine.takeLeadTimeMs
 import com.kairo.reader.core.tokenization.Tokenizer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,6 +94,41 @@ class RsvpSpokenPhrasingTest : ComprehensionRsvpTestBase() {
             val neutral = RsvpThoughtPlan.analyze(expanded, tokens, config, RsvpLanguagePolicy.UNKNOWN)
             assertTrue(neutral.values.none { it.protectedEmphasis })
         }
+    }
+
+    @Test
+    fun shiftingTimePreservesThePairBudgetAndNeverBorrowsFromProtectedWords() {
+        val lead = RsvpFrame(listOf(w("the")), durationMs = 200L, protectedWordMs = 45L)
+        val frames = mutableListOf(lead)
+        val moved = takeLeadTimeMs(frames, config)
+        assertTrue(moved in 1L..20L)
+        assertEquals(lead.durationMs, frames.single().durationMs + moved)
+        for (locked in listOf(
+            lead.copy(tokens = listOf(w("the").copy(authorEmphasis = true))),
+            lead.copy(endsPhrase = true),
+            lead.copy(durationMs = config.minWordMs + lead.protectedWordMs),
+            lead.copy(tokens = listOf(w("in"), w("the"))),
+        )) {
+            assertEquals(0L, takeLeadTimeMs(mutableListOf(locked), config))
+        }
+    }
+
+    @Test
+    fun aLeadInCanGiveTimeToItsHeadWithoutSpendingAReadingFloorOrPunctuationPause() {
+        val tokens = tokenize("We opened the door.")
+        for (tempo in listOf(75L, 155L, 250L)) {
+            val settings = config.copy(tempoMsPerWord = tempo, useFocalStress = false)
+            val frames = englishFrames(tokens, 0, settings)
+            val startAtHead = englishFrames(tokens, 3, settings).single()
+            assertTrue(frames.last().durationMs > startAtHead.durationMs)
+            assertEquals(startAtHead.punctuationHoldMs, frames.last().punctuationHoldMs)
+            val flat = settings.copy(useProsodyPacing = false)
+            assertEquals(englishFrames(tokens, 3, flat).single().durationMs, englishFrames(tokens, 0, flat).last().durationMs)
+        }
+        val floor = config.copy(minWordMs = 250L, longWordMinMs = 250L)
+        val frames = englishFrames(tokens, 0, floor)
+        assertTrue(frames.filter { it.tokens.any { token -> token.type == TokenType.WORD } }.all { it.durationMs >= floor.minWordMs })
+        assertEquals(englishFrames(tokens, 3, floor).single().durationMs, frames.last().durationMs)
     }
 
     private fun tokenize(text: String) = Tokenizer().tokenize(Chapter(0, null, "", text))
