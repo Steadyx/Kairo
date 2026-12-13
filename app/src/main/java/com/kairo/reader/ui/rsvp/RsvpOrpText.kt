@@ -239,7 +239,7 @@ private fun resolvePivotPosition(
     val wordEnd = (wordEndExclusive - 1).coerceAtLeast(wordStart)
     val wordLength = (wordEndExclusive - wordStart).coerceAtLeast(1)
     val centerOffset = ((wordLength - 1) / BIAS_SCALE_FACTOR).roundToInt()
-    return (wordStart + centerOffset).coerceIn(wordStart, wordEnd)
+    return nearestWordCharacterIndex(fullText, wordStart + centerOffset, wordStart, wordEnd)
 }
 
 private fun nearestWordCharacterIndex(

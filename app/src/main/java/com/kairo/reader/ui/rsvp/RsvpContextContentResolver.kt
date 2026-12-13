@@ -438,7 +438,7 @@ private fun Token.isParagraphBoundary(): Boolean =
     type == TokenType.PARAGRAPH_BREAK || type == TokenType.PAGE_BREAK
 
 private fun Token.isClausePunctuation(): Boolean =
-    type == TokenType.PUNCTUATION && text.any { it in CONTEXT_BOUNDARY_PUNCTUATION }
+    type == TokenType.PUNCTUATION && !isNonBreakingPunctuation && text.any { it in CONTEXT_BOUNDARY_PUNCTUATION }
 
 internal fun stableContextCueFontSizeSp(fontSizeSp: Float): Float =
     (fontSizeSp * CONTEXT_CUE_FONT_SCALE).coerceIn(CONTEXT_CUE_MIN_SP, CONTEXT_CUE_MAX_SP)

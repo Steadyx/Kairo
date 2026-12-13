@@ -2,17 +2,16 @@
 
 package com.kairo.reader.core.tokenization
 
+import com.kairo.reader.core.linguistics.ClauseDetector
 import com.kairo.reader.core.linguistics.WordAnalyzer
 import com.kairo.reader.core.model.Chapter
+import com.kairo.reader.core.model.PunctuationRole
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.normalizeWhitespace
 import com.kairo.reader.core.model.withoutInlinePhysicalPageBreaks
 
 class Tokenizer {
-    // Track dialogue state across tokenization
-    private var inDialogue = false
-
     fun tokenize(chapter: Chapter): List<Token> {
         val cleanedText =
             if (shouldStripPageNumbers(chapter.htmlContent)) {
@@ -32,8 +31,7 @@ class Tokenizer {
         val withPageBreaks = normalizePageBreakMarkers(cleaned)
         val blockCues = extractBlockCues(chapter.htmlContent)
 
-        // Reset dialogue state for each chapter
-        inDialogue = false
+        val quotes = QuoteState()
 
         val paragraphs =
             withPageBreaks
@@ -52,7 +50,7 @@ class Tokenizer {
                         pauseAfterMs = 0L,
                     )
             } else {
-                tokens += tokenizeParagraph(paragraph)
+                tokens += tokenizeParagraph(paragraph, quotes)
             }
 
             val nextParagraph = paragraphs.getOrNull(index + 1)
@@ -109,9 +107,11 @@ class Tokenizer {
         return parts
     }
 
-    private fun tokenizeParagraph(paragraph: String): List<Token> {
+    private fun tokenizeParagraph(paragraph: String, quotes: QuoteState): List<Token> {
         val tokens = mutableListOf<Token>()
-        val matcher = TOKEN_REGEX.toPattern().matcher(normalizeEllipses(paragraph))
+        val text = normalizeEllipses(paragraph)
+        val roles = punctuationRoles(text)
+        val matcher = TOKEN_REGEX.toPattern().matcher(text)
 
         while (matcher.find()) {
             val part = matcher.group()
@@ -124,14 +124,15 @@ class Tokenizer {
                             CLOSING_QUOTES.contains(part[0])
                         ) -> {
                     val char = part[0]
-                    val normalizedPunctuation = normalizePunctuation(char)
+                    val normalizedPunctuation = quotes.consume(char)
 
                     tokens +=
                         Token(
                             text = normalizedPunctuation.toString(),
                             type = TokenType.PUNCTUATION,
+                            punctuationRole = roles[matcher.start()],
                             pauseAfterMs = 0L,
-                            isDialogue = inDialogue,
+                            isDialogue = quotes.inDialogue,
                         )
                 }
                 else -> {
@@ -147,7 +148,7 @@ class Tokenizer {
                             frequencyScore = analysis.frequencyScore,
                             complexityMultiplier = analysis.complexityMultiplier,
                             isClauseBoundary = analysis.isClauseBoundary,
-                            isDialogue = inDialogue,
+                            isDialogue = quotes.inDialogue,
                         )
                 }
             }
@@ -155,20 +156,57 @@ class Tokenizer {
         return tokens
     }
 
-    private fun normalizePunctuation(char: Char): Char {
-        if (char == '"') {
-            val normalizedQuote = if (inDialogue) '\u201D' else '\u201C'
-            inDialogue = !inDialogue
-            return normalizedQuote
-        }
+    private class QuoteState {
+        private var double = false
+        private var single = false
+        val inDialogue: Boolean get() = double || single
 
-        inDialogue =
-            when {
-                OPENING_QUOTES.contains(char) -> true
-                CLOSING_QUOTES.contains(char) -> false
-                else -> inDialogue
+        fun consume(char: Char): Char {
+            val mark = if (char == '"') {
+                if (double) '”' else '“'
+            } else {
+                char
             }
-        return char
+            when (mark) {
+                '“' -> double = true
+                '”' -> double = false
+                '‘' -> single = true
+                '’' -> single = false
+            }
+            return mark
+        }
+    }
+
+    // Mark separators in place so bookmarks and highlights keep their original token indices.
+    private fun punctuationRoles(text: String): Map<Int, PunctuationRole> = buildMap {
+        for (match in COMPACT_EXPRESSION.findAll(text)) {
+            for (index in match.range) {
+                if (text[index] != '.' && text[index] != ':') continue
+                this[index] = when {
+                    index < match.range.last -> PunctuationRole.JOINER
+                    continuesAfterAbbreviation(text, match) -> PunctuationRole.ABBREVIATION
+                    else -> PunctuationRole.SEPARATOR
+                }
+            }
+        }
+        for (match in INLINE_ELLIPSIS.findAll(text)) {
+            this[match.range.first] = PunctuationRole.HESITATION
+        }
+        for (match in SPACED_NUMBER_BREAK.findAll(text)) {
+            this[match.range.first] = PunctuationRole.SEPARATOR
+        }
+    }
+
+    private fun continuesAfterAbbreviation(text: String, match: MatchResult): Boolean {
+        var cursor = match.range.last + 1
+        while (cursor < text.length && text[cursor].isWhitespace()) cursor++
+        val next = text.getOrNull(cursor) ?: return false
+        if (next.isLowerCase() || next in ",;:") return true
+        if (match.value.lowercase() in EXAMPLE_ABBREVIATIONS) return next.isLetterOrDigit()
+        if (!next.isUpperCase() || match.value.lowercase() in CLOCK_ABBREVIATIONS) return false
+        val start = cursor
+        while (cursor < text.length && text[cursor].isLetter()) cursor++
+        return text.substring(start, cursor).lowercase() !in ClauseDetector.sentenceStarters
     }
 
     private fun normalizeEllipses(text: String): String =
@@ -368,6 +406,15 @@ class Tokenizer {
         // Closing quotes that end dialogue
         private val CLOSING_QUOTES = setOf('"', '\u201D', '\u2019')
 
+        private val COMPACT_EXPRESSION =
+            Regex(
+                """(?<![\p{L}\p{N}_])(?:(?:[A-Z]\.){2,5}|[Ee]\.g\.|[Ii]\.e\.|[ap]\.m\.|""" +
+                    """\d{1,4}(?::\d{1,4}){1,2}(?:[aApP][mM])?)(?![\p{L}\p{N}_])""",
+            )
+        private val CLOCK_ABBREVIATIONS = setOf("p.m.", "a.m.")
+        private val EXAMPLE_ABBREVIATIONS = setOf("e.g.", "i.e.")
+        private val INLINE_ELLIPSIS = Regex("""…(?=[”’")\]}]*\s*\p{Ll})""")
+        private val SPACED_NUMBER_BREAK = Regex("""(?<=\d)[.,](?=\s+\d)""")
         private val ELLIPSIS_REGEX = Regex("\\.{3,}")
         private const val ELLIPSIS_CHAR = '\u2026'
 
@@ -375,6 +422,7 @@ class Tokenizer {
         // 1. Words with contractions: "don't", "he'd", "it's" - apostrophes (straight or curly) embedded in words
         // 2. Hyphenated words: "self-aware", "mother-in-law"
         // 3. Standalone punctuation marks
+        private const val WORD = """[\p{L}\p{M}\p{Nd}\p{Pc}\u200C\u200D]+"""
         private val TOKEN_REGEX =
             Regex(
                 // Currency-prefixed amounts.
@@ -391,7 +439,7 @@ class Tokenizer {
                     "|" +
                     // Word chars optionally followed by apostrophe-word or hyphen-word groups.
                     // This captures contractions like "don't" and hyphenated words like "self-aware"
-                    """[\w]+(?:[\u0027\u2019\u2018][\w]+|-[\w]+)*""" +
+                    """$WORD(?:[\u0027\u2019\u2018-]$WORD)*""" +
                     "|" +
                     // Punctuation pattern: single punctuation characters (quotes, periods, etc.)
                     """[.,;:!?\u201C\u201D\u201E\u0022\u2018\u2019""" +

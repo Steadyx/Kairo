@@ -35,7 +35,6 @@ import com.kairo.reader.core.rsvp.engine.SENTENCE_WRAP_UP_MAX_FACTOR
 import com.kairo.reader.core.rsvp.engine.SENTENCE_WRAP_UP_MIN_FACTOR
 import com.kairo.reader.core.rsvp.engine.SENTENCE_WRAP_UP_SHORT_WORDS
 import com.kairo.reader.core.rsvp.text.isClauseLeadPunctuation
-import com.kairo.reader.core.rsvp.text.isDecimalPoint
 import com.kairo.reader.core.rsvp.text.isEmbeddedQuote
 import com.kairo.reader.core.rsvp.text.isQuoteChar
 import kotlin.math.max
@@ -123,12 +122,6 @@ internal fun punctuationPauseMs(
     insideDialogue: Boolean = false,
 ): Double {
     val ch = token.text.firstOrNull() ?: return 0.0
-    val prevText = prevWord?.text.orEmpty()
-
-    if (ch == '.' && isDecimalPoint(prevText, nextToken)) {
-        return 0.0
-    }
-
     val timing = RsvpPunctuationTimingPolicy.resolvePauseTiming(token, prevWord, nextToken, config)
     var base = timing.baseMs
     var floor = timing.floorMs

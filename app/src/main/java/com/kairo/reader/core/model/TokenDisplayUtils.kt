@@ -45,7 +45,7 @@ fun shouldInsertSpaceBeforeToken(
     prevToken: Token?,
     tokenIndexInParagraph: Int,
 ): Boolean {
-    if (tokenIndexInParagraph == 0) return false
+    if (tokenIndexInParagraph == 0 || prevToken?.punctuationRole == PunctuationRole.JOINER) return false
 
     val isClosing = token.isPunctuationIn(closingPunctuationCharsForDisplay)
     val prevWasOpening = prevToken?.isPunctuationIn(openingPunctuationCharsForDisplay) == true

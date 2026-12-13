@@ -13,6 +13,7 @@ import com.kairo.reader.core.rsvp.ComprehensionRsvpEngine
 import com.kairo.reader.core.rsvp.RsvpEngine
 import com.kairo.reader.core.rsvp.RsvpGenerationOptions
 import com.kairo.reader.core.rsvp.engine.applyPlaybackEffects
+import com.kairo.reader.core.tokenization.Tokenizer
 import com.kairo.reader.data.token.TokenRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -84,6 +85,22 @@ class RsvpSeekableFramesTest {
         val loaded = repository.getSeekableFrames(book, 0, plain.copy(blinkMode = BlinkMode.SUBTLE))
         assertEquals(base.frames, loaded.frames)
         assertSame(base.frameIndexMap, loaded.frameIndexMap)
+    }
+
+    @Test
+    fun seekingAndPreviewingInsideAClockTimeRespectSourcePositions() = runTest {
+        val tokens = Tokenizer().tokenize(Chapter(0, null, "", "9:30:05 arrived."))
+        val repository = repository(StandardTestDispatcher(testScheduler), tokens, ComprehensionRsvpEngine())
+        val config = RsvpConfig(enablePhraseChunking = false).withoutPlaybackEffects()
+        val book = BookId("time")
+        val whole = repository.getSeekableFrames(book, 0, config)
+        assertEquals("9:30:05", whole.frames.first().tokens.single().text)
+        val resumed = repository.getSeekableFrames(book, 0, config, 2)
+        assertEquals("30:05", resumed.frames[resumed.initialRampStartFrameIndex].tokens.single().text)
+        assertEquals("9:30:05", whole.frames.first().tokens.single().text)
+        val preview = repository.getPreviewFrames(tokens, 0, config, maxTokenCount = 1)
+        assertEquals("9", preview.frames.single().tokens.single().text)
+        assertEquals(1, preview.frames.single().nextOriginalTokenIndex)
     }
 
     @Test

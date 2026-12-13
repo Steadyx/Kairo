@@ -93,6 +93,9 @@ data class BookmarkItem(val bookmark: Bookmark, val book: Book, val chapterCount
 
 enum class TokenType { WORD, PUNCTUATION, PARAGRAPH_BREAK, PAGE_BREAK }
 
+/** Source spacing can distinguish a word-internal mark from a real pause. */
+enum class PunctuationRole { JOINER, ABBREVIATION, HESITATION, SEPARATOR }
+
 data class Token(
     val text: String,
     val type: TokenType,
@@ -112,7 +115,11 @@ data class Token(
     /** Local semantic emphasis from source markup; independent of difficulty and display styling. */
     val authorEmphasis: Boolean = false,
     val linkCharacterOffset: Int? = null,
-)
+    val punctuationRole: PunctuationRole? = null,
+) {
+    val isNonBreakingPunctuation: Boolean
+        get() = punctuationRole != null && punctuationRole != PunctuationRole.SEPARATOR
+}
 
 data class RsvpConfig(
     /**

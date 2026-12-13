@@ -21,6 +21,22 @@ class TokenizerTest {
         )
 
     @Test
+    fun preservesSourcePositionsAndDisplaySpacingInsideCompactExpressions() {
+        val text = "Café at 9:30 p.m. with Zoë."
+        val tokens = tokenizer.tokenize(chapter(text))
+        assertEquals(listOf("Café", "at", "9", ":", "30", "p", ".", "m", ".", "with", "Zoë", "."), tokens.map { it.text })
+        assertEquals(text, joinTokensForDisplay(tokens))
+    }
+
+    @Test
+    fun innerQuotesAndPossessivesKeepTheOuterSpeaker() {
+        val tokens = tokenizer.tokenize(chapter("“He called it ‘ours’ in the boys’ room,” she said."))
+        val words = tokens.filter { it.type == TokenType.WORD }
+        assertTrue(words.takeWhile { it.text != "she" }.all { it.isDialogue })
+        assertFalse(words.last().isDialogue)
+    }
+
+    @Test
     fun normalizesTemperatureSpacingAndMojibake() {
         val tokens = tokenizer.tokenize(chapter("It was 20 ° C outside. Then 68 Â°F."))
         val words = tokens.filter { it.type == TokenType.WORD }.map { it.text }

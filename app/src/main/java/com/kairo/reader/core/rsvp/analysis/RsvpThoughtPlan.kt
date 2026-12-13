@@ -30,8 +30,10 @@ internal object RsvpThoughtPlan {
         val words = ArrayList<ExpandedToken>()
         val english = languagePolicy == RsvpLanguagePolicy.ENGLISH
         var previousModals = emptySet<String>()
+        val startIndex = expanded.firstOrNull()?.originalIndex ?: 0
+        val alternatives = if (english) RsvpEnglishSyntax.contrastTargets(source, startIndex) else emptySet()
         val resolutions = if (english && config.useProsodyPacing && config.difficultWordSupport > 0.0) {
-            RsvpEnglishSyntax.relativeClauseResolutions(source, expanded.firstOrNull()?.originalIndex ?: 0)
+            RsvpEnglishSyntax.relativeClauseResolutions(source, startIndex)
         } else {
             emptySet()
         }
@@ -51,7 +53,8 @@ internal object RsvpThoughtPlan {
                     startTokenIndex = start,
                     endTokenIndexExclusive = endExclusive,
                     isLastWord = index == words.lastIndex,
-                    protectedEmphasis = word.expandedIndex in protected,
+                    protectedEmphasis = word.expandedIndex in protected ||
+                        (word.originalIndex in alternatives && lastChunks[word.originalIndex] == word),
                     integrationHoldMs = if (index == words.lastIndex) hold * (1.0 - processingShare) else 0.0,
                     processingHoldMs = if (lastChunks[word.originalIndex] == word && receivesProcessing) {
                         hold * processingShare / processingWordCount
@@ -68,7 +71,14 @@ internal object RsvpThoughtPlan {
             val token = entry.token
             when (token.type) {
                 TokenType.WORD -> {
-                    if (english && token.isClauseBoundary && !token.isSubwordChunk) finish(entry.originalIndex)
+                    val first = words.firstOrNull()
+                    if (english &&
+                        first != null &&
+                        words.last().originalIndex != entry.originalIndex &&
+                        (token.isClauseBoundary || RsvpPhraseBoundaries.startsBreathGroup(source, entry.originalIndex, first.originalIndex))
+                    ) {
+                        finish(entry.originalIndex)
+                    }
                     words += entry
                 }
                 TokenType.PARAGRAPH_BREAK, TokenType.PAGE_BREAK -> {
@@ -87,7 +97,7 @@ internal object RsvpThoughtPlan {
                 }
             }
         }
-        finish((expanded.lastOrNull()?.originalIndex ?: -1) + 1)
+        finish(expanded.lastOrNull()?.originalEndExclusive ?: 0)
         return cues
     }
 
@@ -104,13 +114,14 @@ internal object RsvpThoughtPlan {
                 add(entry.expandedIndex)
             }
             if (token.isSubwordChunk) return@forEachIndexed
-            val word = normalizeWord(token.text)
+            val word = normalizeWord(token.text).replace('’', '\'')
             val previous = words.getOrNull(index - 1)?.token?.text?.let(::normalizeWord)
             val contrast = english &&
                 (
                     word in NEGATIONS ||
+                        word.endsWith("n't") ||
                         word in CONTRAST_MARKERS ||
-                        previous in CONTRAST_MARKERS ||
+                        (previous in CONTRAST_MARKERS && !isFunctionWord(word)) ||
                         (word in MODALS && previousModals.any { it != word })
                     )
             if (contrast || token.text.any(Char::isDigit)) add(entry.expandedIndex)
@@ -139,7 +150,7 @@ internal object RsvpThoughtPlan {
         return (load * HOLD_PER_LOAD_MS).coerceAtMost(PHRASE_ALLOWANCE_MS) * config.difficultWordSupport
     }
 
-    private val NEGATIONS = setOf("not", "never", "neither", "nor", "no", "cannot", "can't", "won't", "isn't", "wasn't")
+    private val NEGATIONS = setOf("not", "never", "neither", "nor", "no", "cannot")
     private val CONTRAST_MARKERS = setOf("but", "instead", "rather", "however", "only", "except")
     private val MODALS = setOf("can", "could", "may", "might", "must", "shall", "should", "will", "would")
     private const val COMMON_WORD_ZIPF = 5.0
