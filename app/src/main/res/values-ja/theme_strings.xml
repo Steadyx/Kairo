@@ -86,4 +86,5 @@
     <string name="theme_preview_continue">読書を続ける</string>
     <string name="theme_save_error">テーマを保存できませんでした。下書きは保持されています。もう一度お試しください。</string>
     <string name="theme_saving">保存中…</string>
+    <string name="theme_redo">やり直す</string>
 </resources>

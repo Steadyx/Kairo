@@ -87,4 +87,5 @@
     <string name="theme_preview_continue">Weiterlesen</string>
     <string name="theme_save_error">Designs konnten nicht gespeichert werden. Dein Entwurf bleibt erhalten. Versuche es erneut.</string>
     <string name="theme_saving">Speichern…</string>
+    <string name="theme_redo">Wiederholen</string>
 </resources>

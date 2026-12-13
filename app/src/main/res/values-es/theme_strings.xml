@@ -88,4 +88,5 @@
     <string name="theme_preview_continue">Seguir leyendo</string>
     <string name="theme_save_error">No se pudieron guardar los temas. Tu borrador sigue aquí; inténtalo de nuevo.</string>
     <string name="theme_saving">Guardando…</string>
+    <string name="theme_redo">Rehacer</string>
 </resources>

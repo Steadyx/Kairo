@@ -87,4 +87,5 @@
     <string name="theme_preview_continue">Continue reading</string>
     <string name="theme_save_error">Could not save your themes. Your draft is still here; please try again.</string>
     <string name="theme_saving">Saving…</string>
+    <string name="theme_redo">Redo</string>
 </resources>

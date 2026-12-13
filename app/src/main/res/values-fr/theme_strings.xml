@@ -88,4 +88,5 @@
     <string name="theme_preview_continue">Continuer la lecture</string>
     <string name="theme_save_error">Impossible de sauvegarder les thèmes. Votre brouillon est conservé ; réessayez.</string>
     <string name="theme_saving">Enregistrement…</string>
+    <string name="theme_redo">Rétablir</string>
 </resources>

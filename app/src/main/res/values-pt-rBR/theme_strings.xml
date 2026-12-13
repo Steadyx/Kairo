@@ -88,4 +88,5 @@
     <string name="theme_preview_continue">Continuar lendo</string>
     <string name="theme_save_error">Não foi possível salvar os temas. Seu rascunho foi mantido; tente novamente.</string>
     <string name="theme_saving">Salvando…</string>
+    <string name="theme_redo">Refazer</string>
 </resources>

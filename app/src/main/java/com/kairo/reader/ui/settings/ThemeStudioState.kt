@@ -22,16 +22,23 @@ internal data class ThemeStudioDraft(val design: ThemeDesign, val saved: List<Sa
 }
 
 @Stable
-internal class ThemeStudioState(initial: ThemeStudioDraft, previous: List<ThemeStudioDraft> = emptyList(), initialRevision: Int = 0,) {
+internal class ThemeStudioState(
+    initial: ThemeStudioDraft,
+    previous: List<ThemeStudioDraft> = emptyList(),
+    initialRevision: Int = 0,
+    undone: List<ThemeStudioDraft> = emptyList(),
+) {
     var draft by mutableStateOf(initial)
         private set
     var revision by mutableIntStateOf(initialRevision)
         private set
     var locked by mutableStateOf(false)
     private val history = mutableStateListOf<ThemeStudioDraft>().apply { addAll(previous.takeLast(MAX_UNDO)) }
+    private val future = mutableStateListOf<ThemeStudioDraft>().apply { addAll(undone.takeLast(MAX_UNDO)) }
     private var continuousEdit = false
     private var recordedEdit = false
     val canUndo: Boolean get() = history.isNotEmpty() && !locked
+    val canRedo: Boolean get() = future.isNotEmpty() && !locked
 
     fun beginEdit() {
         continuousEdit = true
@@ -51,6 +58,7 @@ internal class ThemeStudioState(initial: ThemeStudioDraft, previous: List<ThemeS
                 }
                 return@withMutableSnapshot
             }
+            future.clear()
             if (!continuousEdit || !recordedEdit) {
                 if (history.size == MAX_UNDO) history.removeAt(0)
                 history.add(draft)
@@ -66,10 +74,14 @@ internal class ThemeStudioState(initial: ThemeStudioDraft, previous: List<ThemeS
 
     fun design(next: ThemeDesign, resetEditor: Boolean = false) = change(draft.copy(design = next), resetEditor)
 
-    fun undo() {
+    fun undo() = move(history, future)
+    fun redo() = move(future, history)
+
+    private fun move(from: MutableList<ThemeStudioDraft>, to: MutableList<ThemeStudioDraft>) {
         Snapshot.withMutableSnapshot {
-            if (!canUndo) return@withMutableSnapshot
-            draft = history.removeAt(history.lastIndex)
+            if (locked || from.isEmpty()) return@withMutableSnapshot
+            to.add(draft)
+            draft = from.removeAt(from.lastIndex)
             endEdit()
             revision++
         }
@@ -87,11 +99,16 @@ internal class ThemeStudioState(initial: ThemeStudioDraft, previous: List<ThemeS
 
     companion object {
         val Saver = listSaver<ThemeStudioState, String>(
-            save = { listOf(it.revision.toString(), it.draft.encode()) + it.history.map(ThemeStudioDraft::encode) },
+            save = {
+                listOf(it.revision.toString(), it.draft.encode()) + it.history.map(ThemeStudioDraft::encode) +
+                    "" + it.future.map(ThemeStudioDraft::encode)
+            },
             restore = { saved ->
                 val revision = saved.firstOrNull()?.toIntOrNull() ?: 0
-                val drafts = saved.drop(1).mapNotNull(::decodeDraft)
-                drafts.firstOrNull()?.let { ThemeStudioState(it, drafts.drop(1), revision) }
+                val entries = saved.drop(2)
+                val history = entries.takeWhile { it.isNotEmpty() }.mapNotNull(::decodeDraft)
+                val future = entries.dropWhile { it.isNotEmpty() }.drop(1).mapNotNull(::decodeDraft)
+                saved.getOrNull(1)?.let(::decodeDraft)?.let { ThemeStudioState(it, history, revision, future) }
             },
         )
     }

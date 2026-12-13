@@ -86,4 +86,5 @@
     <string name="theme_preview_continue">继续阅读</string>
     <string name="theme_save_error">无法保存主题。草稿仍已保留，请重试。</string>
     <string name="theme_saving">正在保存…</string>
+    <string name="theme_redo">重做</string>
 </resources>

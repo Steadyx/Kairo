@@ -13,6 +13,24 @@ class ThemeStudioStateTest {
     private val original = ThemeStudioDraft(ThemeDesign(readerFont = RsvpFontFamily.LORA), emptyList())
 
     @Test
+    fun redoReplaysTheWholeGestureUntilANewEdit() {
+        val state = ThemeStudioState(original)
+        state.beginEdit()
+        state.design(ThemeDesign(custom = CustomTheme(background = 1)))
+        state.design(ThemeDesign(custom = CustomTheme(background = 2)))
+        state.endEdit()
+        val edited = state.draft
+        state.undo()
+        assertTrue(state.canRedo)
+        state.redo()
+        assertEquals(edited, state.draft)
+        assertFalse(state.canRedo)
+        state.undo()
+        state.design(ThemeDesign())
+        assertFalse(state.canRedo)
+    }
+
+    @Test
     fun aWholeSliderGestureIsOneUndoStepAndRetainsFonts() {
         val state = ThemeStudioState(original)
         state.beginEdit()
