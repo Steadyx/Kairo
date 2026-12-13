@@ -8,6 +8,17 @@ import org.junit.Test
 
 class TextImportParserTest {
     @Test
+    fun `plain and formatted paragraphs keep the same spacing and escaping`() {
+        val parsed = TextImportParser.parse(
+            TextImportRequest(content = "A\t  B & 'C'.\n\n**A**  B\t& 'C'\\."),
+        )
+
+        assertEquals("A B & 'C'.\n\nA B & 'C'.", parsed.plainText)
+        val paragraph = "<p>A B &amp; &#39;C&#39;.</p>"
+        assertEquals("$paragraph\n$paragraph", parsed.htmlContent)
+    }
+
+    @Test
     fun `plain text keeps paragraphs and escapes generated html`() {
         val parsed =
             TextImportParser.parse(

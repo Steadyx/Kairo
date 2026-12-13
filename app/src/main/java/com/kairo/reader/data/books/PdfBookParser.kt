@@ -233,13 +233,6 @@ internal object PdfParserEngine {
     }
 
     internal fun normalizePdfPageText(rawText: String): String {
-        val lines =
-            rawText
-                .replace("\r\n", "\n")
-                .replace('\r', '\n')
-                .replace("\u0000", "")
-                .lines()
-                .map { line -> line.replace(HORIZONTAL_WHITESPACE, " ").trim() }
         val paragraphs = mutableListOf<String>()
         val paragraph = StringBuilder()
 
@@ -248,7 +241,8 @@ internal object PdfParserEngine {
             paragraph.clear()
         }
 
-        lines.forEach { line ->
+        rawText.lineSequence().forEach { rawLine ->
+            val line = rawLine.replace("\u0000", "").replace(REDUNDANT_HORIZONTAL_WHITESPACE, " ").trim()
             if (line.isBlank()) {
                 flushParagraph()
             } else if (paragraph.isEmpty()) {
@@ -308,7 +302,6 @@ internal object PdfParserEngine {
     private const val MAX_EXTRACTED_TEXT_CHARS = 16L * 1024L * 1024L
     private const val PAGE_BREAK_MARKER = '\u000C'
     private const val EXTRACTION_PAGE_SEPARATOR = "\u0000KAIRO_PDF_PAGE\u0000"
-    private val HORIZONTAL_WHITESPACE = Regex("[\\t\\x0B\\f ]+")
     private val PARAGRAPH_SEPARATOR = Regex("\\n{2,}")
     private val AUTHOR_SEPARATOR = Regex("\\s*(?:;|,|\\band\\b)\\s*", RegexOption.IGNORE_CASE)
 }
