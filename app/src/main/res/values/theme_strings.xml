@@ -14,7 +14,6 @@
     <string name="theme_discard_body">Your unapplied colours, fonts, and collection changes will be discarded.</string>
     <string name="theme_discard">Discard</string>
     <string name="theme_keep_editing">Keep editing</string>
-    <string name="theme_preview">YOUR READING ROOM</string>
     <string name="theme_preview_word">breathe</string>
     <string name="theme_harmony_tonal">Tonal</string>
     <string name="theme_harmony_analogous">Analogous</string>
@@ -54,7 +53,7 @@
     <string name="theme_live_sample">Room to read.</string>
     <string name="theme_contrast_aa">Text contrast AA</string>
     <string name="theme_reading_contrast_help">Custom themes protect reading text contrast at 4.5:1 or higher, including dimmed text and highlighted passages.</string>
-    <string name="theme_copy_help">Create a personal copy with these colours pinned. Turn on Follow palette for any colour you want to generate automatically.</string>
+    <string name="theme_copy_help">Change the background or pick a harmony to generate colours. Edit a copy to keep the preset colours pinned.</string>
     <string name="theme_edit_copy">Edit a copy</string>
     <string name="theme_my_themes">My themes</string>
     <string name="theme_library_help">Save colours and fonts together. Collection changes are saved when you apply the theme.</string>
@@ -87,4 +86,15 @@
     <string name="theme_preview_continue">Continue reading</string>
     <string name="theme_save_error">Could not save your themes. Your draft is still here; please try again.</string>
     <string name="theme_saving">Saving…</string>
+    <string name="theme_redo">Redo</string>
+    <string name="theme_expand">Full screen preview</string>
+    <string name="theme_show_controls">Show editing tools</string>
+    <string name="theme_shuffle">Shuffle</string>
+    <string name="theme_make_light">Light</string>
+    <string name="theme_make_dark">Dark</string>
+    <string name="theme_auto_all">Unpin all</string>
+    <string name="theme_pinned_help">All three accents are pinned. Unpin one to explore harmonies.</string>
+    <string name="theme_preview_continuation">From the far side of the garden came the soft click of a gate. She slipped a leaf between the pages and waited.</string>
+    <string name="theme_ratio" translatable="false">%1$.2f:1</string>
+    <string name="theme_preview_ending">Footsteps crossed the gravel and stopped beneath her window. A moment later, a paper boat came sailing over the sill.\n\nShe unfolded it carefully. Inside was a map of the garden, drawn in blue ink. A small cross marked the spot where the old pear tree used to stand.</string>
 </resources>

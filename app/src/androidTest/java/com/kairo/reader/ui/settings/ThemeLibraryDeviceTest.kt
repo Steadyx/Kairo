@@ -120,7 +120,7 @@ class ThemeLibraryDeviceTest {
         rule.onNodeWithTag("theme-preview-RSVP").performClick()
         node(R.string.theme_preview_paused).performScrollTo().assertIsDisplayed()
         capture("theme-rsvp-preview")
-        rule.onNodeWithTag("theme-preview-INTERFACE").performScrollTo().performClick()
+        rule.onNodeWithTag("theme-preview-INTERFACE").assertIsDisplayed().performClick()
         node(R.string.theme_preview_continue).performScrollTo().assertIsDisplayed()
         capture("theme-interface-preview")
     }

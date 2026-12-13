@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import com.kairo.reader.core.model.RsvpFontWeight
 import com.kairo.reader.core.model.prefersOrpWindowing
 import com.kairo.reader.core.rsvp.RsvpSpeedControl
 import com.kairo.reader.ui.bionic.BionicReadingText
+import com.kairo.reader.ui.theme.LocalProtectReadingContrast
 import com.kairo.reader.ui.theme.composeFontFamily
 import com.kairo.reader.ui.theme.readingColor
 import com.kairo.reader.ui.theme.rsvpAccentColors
@@ -238,6 +240,8 @@ internal fun rememberRsvpDisplayedSpeed(
 internal fun rememberRsvpTextColors(
     textBrightness: Float,
     config: RsvpConfig,
+    scheme: ColorScheme = MaterialTheme.colorScheme,
+    protectContrast: Boolean = LocalProtectReadingContrast.current,
 ): OrpColors {
     val clampedBrightness = textBrightness.coerceIn(TEXT_BRIGHTNESS_MIN, TEXT_BRIGHTNESS_MAX)
     val guideBrightness =
@@ -247,11 +251,12 @@ internal fun rememberRsvpTextColors(
     val pivotLineAlpha =
         (PIVOT_LINE_ALPHA_BASE * clampedBrightness * guideBrightness)
             .coerceIn(PIVOT_LINE_ALPHA_MIN, PIVOT_LINE_ALPHA_MAX)
-    val accents = MaterialTheme.colorScheme.rsvpAccentColors()
+    val accents = scheme.rsvpAccentColors()
+    val text = scheme.onBackground.copy(alpha = clampedBrightness)
     return OrpColors(
         pivotColor = accents.pivot,
-        pivotLineColor = MaterialTheme.colorScheme.onBackground.copy(alpha = pivotLineAlpha),
-        textColor = readingColor(MaterialTheme.colorScheme.onBackground.copy(alpha = clampedBrightness)),
+        pivotLineColor = scheme.onBackground.copy(alpha = pivotLineAlpha),
+        textColor = readingColor(text, scheme.background, protectContrast),
         highlightColor = accents.wordPart,
     )
 }

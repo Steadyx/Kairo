@@ -14,7 +14,6 @@
     <string name="theme_discard_body">Se descartarán los cambios sin aplicar en colores, fuentes y colección.</string>
     <string name="theme_discard">Descartar</string>
     <string name="theme_keep_editing">Seguir editando</string>
-    <string name="theme_preview">TU RINCÓN DE LECTURA</string>
     <string name="theme_preview_word">respira</string>
     <string name="theme_harmony_tonal">Tonal</string>
     <string name="theme_harmony_analogous">Análoga</string>
@@ -54,7 +53,7 @@
     <string name="theme_live_sample">Espacio para leer.</string>
     <string name="theme_contrast_aa">Contraste de texto AA</string>
     <string name="theme_reading_contrast_help">Los temas personalizados mantienen un contraste de texto de al menos 4,5:1, incluso en texto atenuado y pasajes resaltados.</string>
-    <string name="theme_copy_help">Crea una copia personal con estos colores fijados. Activa Seguir paleta para generar cualquier color automáticamente.</string>
+    <string name="theme_copy_help">Cambia el fondo o elige una armonía para generar colores. Edita una copia para fijar los colores originales.</string>
     <string name="theme_edit_copy">Editar una copia</string>
     <string name="theme_my_themes">Mis temas</string>
     <string name="theme_library_help">Guarda colores y fuentes juntos. Los cambios de la colección se guardan al aplicar el tema.</string>
@@ -88,4 +87,14 @@
     <string name="theme_preview_continue">Seguir leyendo</string>
     <string name="theme_save_error">No se pudieron guardar los temas. Tu borrador sigue aquí; inténtalo de nuevo.</string>
     <string name="theme_saving">Guardando…</string>
+    <string name="theme_redo">Rehacer</string>
+    <string name="theme_expand">Vista previa a pantalla completa</string>
+    <string name="theme_show_controls">Mostrar herramientas</string>
+    <string name="theme_shuffle">Mezclar</string>
+    <string name="theme_make_light">Claro</string>
+    <string name="theme_make_dark">Oscuro</string>
+    <string name="theme_auto_all">Desfijar todo</string>
+    <string name="theme_pinned_help">Los tres acentos están fijos. Libera uno para probar armonías.</string>
+    <string name="theme_preview_continuation">Al fondo del jardín se oyó el leve chasquido de una verja. Deslizó una hoja entre las páginas y esperó.</string>
+    <string name="theme_preview_ending">Unos pasos cruzaron la grava y se detuvieron bajo su ventana. Un instante después, un barco de papel pasó volando sobre el alféizar.\n\nLo desdobló con cuidado. Dentro había un plano del jardín dibujado con tinta azul. Una pequeña cruz marcaba el lugar donde antes estaba el viejo peral.</string>
 </resources>

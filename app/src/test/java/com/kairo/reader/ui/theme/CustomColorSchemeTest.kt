@@ -13,6 +13,45 @@ import org.junit.Test
 
 class CustomColorSchemeTest {
     @Test
+    fun extremesKeepDistinctSurfacesAndSoftInk() {
+        listOf(Color.White, Color.Black).forEach { page ->
+            val scheme = CustomTheme(background = page.toArgb()).materialColorScheme()
+            assertTrue(scheme.onBackground != Color.Black && scheme.onBackground != Color.White)
+            assertTrue(colorContrast(scheme.onBackground, page) >= 12f)
+            assertTrue(scheme.surface != page)
+            assertTrue(scheme.surfaceContainerLowest != scheme.surfaceContainerHighest)
+            assertTrue(colorContrast(scheme.surfaceContainerHighest, page) > 1.1f)
+            assertEquals(3, setOf(scheme.primary, scheme.secondary, scheme.tertiary).size)
+            assertScheme(scheme)
+        }
+    }
+
+    @Test
+    fun variationsKeepTheLightOrDarkModeAndOppositeSwitchesIt() {
+        val random = Random(58)
+        repeat(100) {
+            val background = random.nextInt() or 0xFF000000.toInt()
+            val palette = ThemePalette(CustomTheme(background = background))
+            val variation = palette.variation(random)
+            assertTrue(variation != background)
+            assertEquals(palette.dark, ThemePalette(CustomTheme(background = variation)).dark)
+            assertEquals(!palette.dark, ThemePalette(CustomTheme(background = palette.oppositeBackground())).dark)
+            assertScheme(CustomTheme(background = variation).materialColorScheme())
+        }
+    }
+
+    @Test
+    fun unpinnedPresetAccentUpdatesItsContainer() {
+        val copy = ReaderTheme.DARK.copyAsCustom(CustomTheme())
+        val original = copy.materialColorScheme()
+        val generated = copy.copy(primary = null, harmony = ColorHarmony.COMPLEMENTARY).materialColorScheme()
+        assertTrue(original.primary != generated.primary)
+        assertTrue(original.primaryContainer != generated.primaryContainer)
+        assertEquals(original.secondary, generated.secondary)
+        assertEquals(original.secondaryContainer, generated.secondaryContainer)
+    }
+
+    @Test
     fun generatedAndPinnedPalettesKeepTextAndControlsReadable() {
         val random = Random(42)
         ColorHarmony.entries.forEach { harmony ->
