@@ -382,6 +382,7 @@
     <string name="starting_tutorial_hint_hold_exit">Lange halten zum Beenden</string>
     <string name="starting_tutorial_hint_close_exit">X antippen zum Beenden</string>
     <string name="toast_import_duplicate_detail">Bereits in deiner Bibliothek: %1$s. Kein Duplikat hinzugefügt.</string>
+    <string name="action_open_book">Buch öffnen</string>
     <string name="toast_import_failed_blocked">Import fehlgeschlagen: Diese Seite hat die Artikelerfassung blockiert.</string>
     <string name="toast_import_failed_not_found">Import fehlgeschlagen: Dieser Artikellink wurde nicht gefunden.</string>
     <string name="toast_import_failed_network">Import fehlgeschlagen: Dieser Link ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.</string>

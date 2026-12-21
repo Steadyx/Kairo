@@ -429,6 +429,7 @@
 
     <string name="toast_bookmark_added">Bookmark added</string>
     <string name="toast_import_duplicate_detail">Already in your library: %1$s. No duplicate added.</string>
+    <string name="action_open_book">Open book</string>
     <string name="toast_import_failed_detail">Import failed: %1$s</string>
     <string name="toast_import_failed_blocked">Import failed: That site blocked article extraction.</string>
     <string name="toast_import_failed_not_found">Import failed: That article link was not found.</string>

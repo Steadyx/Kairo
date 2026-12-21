@@ -15,6 +15,8 @@ import com.kairo.reader.core.tokenization.CHAPTER_WORD_COUNT_VERSION
 import com.kairo.reader.core.tokenization.needsChapterWordCountRepair
 import com.kairo.reader.data.library.LibraryRepositoryImpl
 import com.kairo.reader.data.local.KairoDatabase
+import com.kairo.reader.data.local.ReadingPositionEntity
+import com.kairo.reader.data.local.SavedAnnotationEntity
 import com.kairo.reader.data.local.toEntity
 import com.kairo.reader.data.token.TokenRepositoryImpl
 import java.io.ByteArrayOutputStream
@@ -28,6 +30,7 @@ import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -61,7 +64,7 @@ class ImportMaintenanceDeviceTest {
         repository = BookRepositoryImpl(
             database.bookDao(),
             database.epubNavigationDao(),
-            listOf(EpubBookParser(dispatchers)),
+            listOf(EpubBookParser(dispatchers), TextFileBookParser(dispatchers)),
             WebArticleExtractor(dispatchers),
             fixtureContext,
             dispatchers,
@@ -163,6 +166,42 @@ class ImportMaintenanceDeviceTest {
         } finally {
             allowCleanup.countDown()
         }
+    }
+
+    @Test
+    fun textFileDuplicatePreservesReadingDataAndDeletionAllowsReimport() = runBlocking {
+        val library = LibraryRepositoryImpl(
+            repository, database, database.bookDao(), database.readingPositionDao(),
+            database.bookmarkDao(), database.savedAnnotationDao(), database.readingSessionDao(),
+            invalidateBookCaches = {}, invalidateAllCaches = {},
+            appContext = fixtureContext, dispatcherProvider = DefaultDispatcherProvider(),
+        )
+        val file = File(directory, "My_Novel.txt")
+        val uri = Uri.fromFile(file)
+        file.writeText("Chapter One\n\nSome readable words.")
+        val original = library.import(uri).book
+        val id = original.id.value
+        val position = ReadingPositionEntity(id, 0, 1)
+        val note = SavedAnnotationEntity("note", id, 0, 0, 1, "Chapter One", "My note", "BLUE", "NOTE", 1, 1)
+        database.readingPositionDao().savePosition(position)
+        assertTrue(database.savedAnnotationDao().upsert(note))
+        file.writeText("Chapter One\r\n\r\nSome readable words.")
+        val duplicate = library.import(uri)
+        assertTrue(duplicate.alreadyImported)
+        assertEquals(original.id, duplicate.book.id)
+        assertEquals(position, database.readingPositionDao().getPosition(id))
+        assertEquals(note, database.savedAnnotationDao().observeForBook(id).first().single())
+        assertEquals(original.id, library.observeLibrary().first().single().id)
+
+        library.delete(id)
+        assertTrue(library.observeLibrary().first().isEmpty())
+        val replacement = library.import(uri)
+        assertFalse(replacement.alreadyImported)
+        assertEquals("My Novel", library.observeLibrary().first().single().title)
+        assertTrue(library.import(uri).alreadyImported)
+        file.writeText("Chapter One\n\nA different edition.")
+        assertFalse(library.import(uri).alreadyImported)
+        assertEquals(2, library.observeLibrary().first().size)
     }
 
     @Test

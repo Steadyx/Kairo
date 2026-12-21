@@ -382,6 +382,7 @@
     <string name="starting_tutorial_hint_hold_exit">长按退出</string>
     <string name="starting_tutorial_hint_close_exit">点按 X 退出</string>
     <string name="toast_import_duplicate_detail">已在书库中：%1$s。未添加重复项。</string>
+    <string name="action_open_book">打开书籍</string>
     <string name="toast_import_failed_blocked">导入失败：该网站阻止了文章提取。</string>
     <string name="toast_import_failed_not_found">导入失败：找不到该文章链接。</string>
     <string name="toast_import_failed_network">导入失败：无法访问该链接。请检查连接后重试。</string>

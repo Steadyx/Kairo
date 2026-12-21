@@ -55,9 +55,7 @@ internal fun KairoNavHost(
             onExternalImportUriConsumed = onExternalImportUriConsumed,
             onExternalArticleUrlConsumed = onExternalArticleUrlConsumed,
             onExternalSharedTextConsumed = onExternalSharedTextConsumed,
-            onShowUserMessage = { message, duration ->
-                messageController.show(message, duration)
-            },
+            messageController = messageController,
         )
 
     val paceState =

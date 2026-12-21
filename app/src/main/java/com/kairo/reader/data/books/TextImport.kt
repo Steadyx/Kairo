@@ -30,7 +30,7 @@ internal data class ParsedTextImport(val title: String, val plainText: String, v
 
 /** Converts pasted plain text or lightweight Markdown into reader-safe chapter content. */
 internal object TextImportParser {
-    fun parse(request: TextImportRequest): ParsedTextImport {
+    fun parse(request: TextImportRequest, useHeadingAsTitle: Boolean = true): ParsedTextImport {
         val normalizedSource =
             request.content
                 .replace("\r\n", "\n")
@@ -48,7 +48,7 @@ internal object TextImportParser {
                     ?.let(::cleanInlineMarkdown)
                     ?.takeIf(String::isNotBlank)
             }
-        val blocks = parseBlocks(lines, explicitHeading)
+        val blocks = parseBlocks(lines, explicitHeading.takeIf { useHeadingAsTitle })
         val plainText =
             blocks
                 .joinToString(separator = "\n\n") { block -> block.plainText }

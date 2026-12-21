@@ -9,6 +9,22 @@ import org.junit.Test
 
 class TextFileParserEngineTest {
     @Test
+    fun textFileUsesFilenameAndKeepsHeadingsInTheChapter() {
+        val source = "Chapter One\n\nBody text.\n\n# Appendix\n\nMore text."
+        val book = parse("TXT", "My_Novel-2.TXT", source)
+
+        assertEquals("My Novel 2", book.title)
+        assertEquals("Chapter One\n\nBody text.\n\nAppendix\n\nMore text.", book.chapters.single().plainText)
+    }
+
+    @Test
+    fun textFileTitleStaysVisibleWithAnInvisibleOpeningOrFilename() {
+        val source = "\u200B\n\nReadable words."
+        assertEquals("Novel", parse("txt", "Novel.txt", source).title)
+        assertEquals("Imported text", parse("txt", "\u200B.txt", source).title)
+    }
+
+    @Test
     fun looseTextDoesNotTreatCharsetExamplesAsDeclarations() {
         val text = "Use charset=windows-1252 or <meta charset='windows-1252'> as an example. Café résumé naïve."
         listOf("txt", "md", "markdown").forEach { extension ->
