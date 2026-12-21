@@ -382,6 +382,7 @@
     <string name="starting_tutorial_hint_hold_exit">長押しで終了</string>
     <string name="starting_tutorial_hint_close_exit">Xをタップして終了</string>
     <string name="toast_import_duplicate_detail">すでにライブラリにあります: %1$s。重複は追加されません。</string>
+    <string name="action_open_book">本を開く</string>
     <string name="toast_import_failed_blocked">インポート失敗: そのサイトは記事抽出をブロックしました。</string>
     <string name="toast_import_failed_not_found">インポート失敗: その記事リンクが見つかりません。</string>
     <string name="toast_import_failed_network">インポート失敗: そのリンクに接続できません。接続を確認して再試行してください。</string>

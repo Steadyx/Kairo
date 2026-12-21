@@ -382,6 +382,7 @@
     <string name="starting_tutorial_hint_hold_exit">Maintenir pour quitter</string>
     <string name="starting_tutorial_hint_close_exit">Touchez X pour quitter</string>
     <string name="toast_import_duplicate_detail">Déjà dans votre bibliothèque : %1$s. Aucun doublon ajouté.</string>
+    <string name="action_open_book">Ouvrir le livre</string>
     <string name="toast_import_failed_blocked">Échec de l’importation : ce site a bloqué l’extraction de l’article.</string>
     <string name="toast_import_failed_not_found">Échec de l’importation : ce lien d’article est introuvable.</string>
     <string name="toast_import_failed_network">Échec de l’importation : impossible d’atteindre ce lien. Vérifiez votre connexion et réessayez.</string>

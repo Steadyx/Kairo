@@ -5,11 +5,12 @@ import android.content.res.Resources
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -23,6 +24,7 @@ import com.kairo.reader.data.books.TextImportRequest
 import com.kairo.reader.data.books.WebArticleUrl
 import com.kairo.reader.ui.library.ImportUiState
 import com.kairo.reader.ui.navigation.KairoRoutes
+import com.kairo.reader.ui.navigation.KairoUserMessageController
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLException
@@ -35,6 +37,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -66,23 +69,28 @@ internal fun rememberImportCoordinator(
     onExternalImportUriConsumed: (Uri) -> Unit,
     onExternalArticleUrlConsumed: (String) -> Unit,
     onExternalSharedTextConsumed: (SharedTextImport) -> Unit,
-    onShowUserMessage: (String, SnackbarDuration) -> Unit,
+    messageController: KairoUserMessageController,
 ): ImportCoordinator {
     val importViewModel: ImportCoordinatorViewModel =
         viewModel(factory = ImportCoordinatorViewModel.factory(container))
     val importState by importViewModel.state.collectAsState()
-    val latestShowUserMessage by rememberUpdatedState(onShowUserMessage)
+    val openBookLabel = stringResource(R.string.action_open_book)
 
-    LaunchedEffect(importViewModel, navController) {
-        importViewModel.events.collect { event ->
+    LaunchedEffect(importViewModel, navController, messageController, openBookLabel) {
+        importViewModel.events.collectLatest { event ->
             when (event) {
-                is ImportCoordinatorEvent.OpenReader ->
+                is ImportCoordinatorEvent.OpenReader -> {
+                    if (event.prompt != null) {
+                        val result = messageController.showAction(event.prompt, openBookLabel, SnackbarDuration.Long)
+                        if (result != SnackbarResult.ActionPerformed) return@collectLatest
+                    }
                     navController.navigate(KairoRoutes.reader(event.bookId)) {
                         launchSingleTop = true
                     }
+                }
 
                 is ImportCoordinatorEvent.UserMessage ->
-                    latestShowUserMessage(event.message, event.duration)
+                    messageController.show(event.message, event.duration)
             }
         }
     }
@@ -102,7 +110,7 @@ internal fun rememberImportCoordinator(
     LaunchedEffect(externalArticleUrl, importState.isImporting) {
         val url = externalArticleUrl ?: return@LaunchedEffect
         if (importState.isImporting) return@LaunchedEffect
-        val accepted = importViewModel.importUrl(url, openReaderOnSuccess = true)
+        val accepted = importViewModel.importUrl(url)
         if (!accepted) return@LaunchedEffect
         navController.navigate(KairoRoutes.LIBRARY) {
             popUpTo(KairoRoutes.LIBRARY) { inclusive = false }
@@ -122,7 +130,7 @@ internal fun rememberImportCoordinator(
                     ?.takeIf(String::isNotBlank)
                     ?: container.getString(R.string.library_text_default_title),
             )
-        val accepted = importViewModel.importText(request, openReaderOnSuccess = true)
+        val accepted = importViewModel.importText(request)
         if (!accepted) return@LaunchedEffect
         navController.navigate(KairoRoutes.LIBRARY) {
             popUpTo(KairoRoutes.LIBRARY) { inclusive = false }
@@ -134,17 +142,15 @@ internal fun rememberImportCoordinator(
     return ImportCoordinator(
         state = importState,
         importFile = { uri -> importViewModel.importFile(uri) },
-        importUrl = { url -> importViewModel.importUrl(url, openReaderOnSuccess = true) },
-        importText = { request ->
-            importViewModel.importText(request, openReaderOnSuccess = true)
-        },
+        importUrl = { url -> importViewModel.importUrl(url) },
+        importText = { request -> importViewModel.importText(request) },
     )
 }
 
 internal sealed interface ImportCoordinatorEvent {
     data class UserMessage(val message: String, val duration: SnackbarDuration,) : ImportCoordinatorEvent
 
-    data class OpenReader(val bookId: String) : ImportCoordinatorEvent
+    data class OpenReader(val bookId: String, val prompt: String? = null) : ImportCoordinatorEvent
 }
 
 internal class ImportCoordinatorViewModel(
@@ -167,39 +173,19 @@ internal class ImportCoordinatorViewModel(
             container.libraryRepository.import(uri, displayName)
         }
 
-    fun importUrl(
-        rawUrl: String,
-        openReaderOnSuccess: Boolean,
-    ): Boolean =
-        handleImport(
-            displayName = resolveImportUrlName(rawUrl),
-            onImported = { importResult ->
-                if (openReaderOnSuccess) {
-                    emitEvent(ImportCoordinatorEvent.OpenReader(importResult.book.id.value))
-                }
-            },
-        ) {
+    fun importUrl(rawUrl: String): Boolean =
+        handleImport(displayName = resolveImportUrlName(rawUrl), openReaderOnSuccess = true) {
             container.libraryRepository.importUrl(rawUrl)
         }
 
-    fun importText(
-        request: TextImportRequest,
-        openReaderOnSuccess: Boolean,
-    ): Boolean =
-        handleImport(
-            displayName = request.title?.takeIf(String::isNotBlank),
-            onImported = { importResult ->
-                if (openReaderOnSuccess) {
-                    emitEvent(ImportCoordinatorEvent.OpenReader(importResult.book.id.value))
-                }
-            },
-        ) {
+    fun importText(request: TextImportRequest): Boolean =
+        handleImport(displayName = request.title?.takeIf(String::isNotBlank), openReaderOnSuccess = true) {
             container.libraryRepository.importText(request)
         }
 
     private fun handleImport(
         displayName: String? = null,
-        onImported: (BookImportResult) -> Unit = {},
+        openReaderOnSuccess: Boolean = false,
         importBook: suspend () -> BookImportResult,
     ): Boolean {
         if (_state.value.isImporting) return false
@@ -218,31 +204,24 @@ internal class ImportCoordinatorViewModel(
             result.onSuccess { importResult ->
                 val book = importResult.book
                 if (importResult.alreadyImported) {
-                    emitEvent(
-                        ImportCoordinatorEvent.UserMessage(
-                            resources.getString(
-                                R.string.toast_import_duplicate_detail,
-                                book.title,
-                            ),
-                            SnackbarDuration.Long,
-                        )
-                    )
-                    onImported(importResult)
-                    return@onSuccess
-                }
-                val chapterCount = book.chapters.count { it.isLinear }
-                emitEvent(
-                    ImportCoordinatorEvent.UserMessage(
+                    val message = resources.getString(R.string.toast_import_duplicate_detail, book.title)
+                    if (openReaderOnSuccess) {
+                        emitEvent(ImportCoordinatorEvent.UserMessage(message, SnackbarDuration.Long))
+                    } else {
+                        emitEvent(ImportCoordinatorEvent.OpenReader(book.id.value, prompt = message))
+                    }
+                } else {
+                    val chapterCount = book.chapters.count { it.isLinear }
+                    val message =
                         resources.getQuantityString(
                             R.plurals.toast_imported_with_chapter_count,
                             chapterCount,
                             book.title,
                             chapterCount,
-                        ),
-                        SnackbarDuration.Short,
-                    )
-                )
-                onImported(importResult)
+                        )
+                    emitEvent(ImportCoordinatorEvent.UserMessage(message, SnackbarDuration.Short))
+                }
+                if (openReaderOnSuccess) emitEvent(ImportCoordinatorEvent.OpenReader(book.id.value))
             }
             result.onFailure { error ->
                 emitEvent(

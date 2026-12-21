@@ -2,6 +2,8 @@ package com.kairo.reader.data.books
 
 import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.BookId
+import com.kairo.reader.core.model.Chapter
+import com.kairo.reader.data.local.toLegacyTableOfContentsEntry
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
@@ -56,17 +58,18 @@ internal object ImportFingerprint {
         digest.updateValue(book.authors.joinToString("|") { normalizeMetadata(it) })
         digest.updateValue(book.languageTag.orEmpty())
         digest.updateValue(book.chapters.size.toString())
-        book.chapters
-            .sortedBy { it.index }
-            .forEachIndexed { index, chapter ->
-                digest.updateValue(index.toString())
-                digest.updateValue(chapter.isLinear.toString())
-                digest.updateValue(normalizeMetadata(chapter.title.orEmpty()))
-                digest.updateValue(normalizeContent(chapter.plainText))
-                digest.updateValue(normalizeContent(chapter.htmlContent))
-            }
-        digest.updateValue(book.tableOfContents.size.toString())
-        book.tableOfContents.forEachIndexed { index, entry ->
+        val chapters = book.chapters.sortedBy { it.index }
+        chapters.forEachIndexed { index, chapter ->
+            digest.updateValue(index.toString())
+            digest.updateValue(chapter.isLinear.toString())
+            digest.updateValue(normalizeMetadata(chapter.title.orEmpty()))
+            digest.updateValue(normalizeContent(chapter.plainText))
+            digest.updateValue(normalizeContent(chapter.htmlContent))
+        }
+        // Use the same fallback as a book read back from the library.
+        val contents = book.tableOfContents.ifEmpty { chapters.map(Chapter::toLegacyTableOfContentsEntry) }
+        digest.updateValue(contents.size.toString())
+        contents.forEachIndexed { index, entry ->
             digest.updateValue(index.toString())
             digest.updateValue(normalizeMetadata(entry.label))
             digest.updateValue(entry.depth.toString())

@@ -56,12 +56,12 @@ fun BookEntity.toDomain(
     chapters: List<ChapterEntity>,
     tableOfContentsEntries: List<TableOfContentsEntryEntity> = emptyList(),
 ): Book {
-    val sortedChapters = chapters.sortedBy { it.index }
+    val sortedChapters = chapters.sortedBy { it.index }.map { it.toDomain() }
     val tableOfContents =
         tableOfContentsEntries
             .sortedBy { it.entryIndex }
             .map { it.toDomain() }
-            .ifEmpty { sortedChapters.map(ChapterEntity::toLegacyTableOfContentsEntry) }
+            .ifEmpty { sortedChapters.map(Chapter::toLegacyTableOfContentsEntry) }
     return Book(
         id = BookId(id),
         title = title,
@@ -69,12 +69,12 @@ fun BookEntity.toDomain(
         languageTag = languageTag,
         coverImage = coverImage,
         isCompleted = isCompleted,
-        chapters = sortedChapters.map { it.toDomain() },
+        chapters = sortedChapters,
         tableOfContents = tableOfContents,
     )
 }
 
-private fun ChapterEntity.toLegacyTableOfContentsEntry(): TableOfContentsEntry =
+internal fun Chapter.toLegacyTableOfContentsEntry(): TableOfContentsEntry =
     TableOfContentsEntry(
         label = title.orEmpty(),
         depth = 0,
