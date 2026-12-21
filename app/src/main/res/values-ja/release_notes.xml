@@ -9,6 +9,8 @@
     <string name="whats_new_invitation_title">Kairo %1$s の新機能</string>
     <string name="whats_new_invitation_body">更新内容をご紹介します。少し見てみることも、そのまま読書を続けることもできます。「設定 → 新着情報」からいつでも確認できます。</string>
     <string name="whats_new_word_guidance">よりわかりやすい単語ガイド</string>
+    <string name="release_151_text">新たに読み込むTXTファイルでは、ファイル名が本のタイトルになります。見出しは本文に残ります。</string>
+    <string name="release_151_duplicates">ファイルの重複をより正確に検出できるようになりました。すでにライブラリにある本は「本を開く」をタップするとすぐに読めます。</string>
     <string name="release_150_themes">テーマスタジオで色をシャッフルしたり、明るい配色と暗い配色を切り替えたりできます。保存する前にアプリ全体で仕上がりを確認でき、取り消した編集をやり直すこともできます。</string>
     <string name="release_150_rsvp">RSVP 設定で読書のリズムを選んで試せます。保存したリズムは次回も選択された状態で表示されます。英文では関連する単語がまとまり、会話の間もより自然になりました。</string>
     <string name="release_150_playback">一時停止すると、読んでいる単語が文章の中央に表示されます。再読や位置の移動がより正確になり、一時停止中に設定を変えても読書位置が保たれます。</string>

@@ -9,6 +9,8 @@
     <string name="whats_new_invitation_title">Novidades do Kairo %1$s</string>
     <string name="whats_new_invitation_body">Sua atualização está pronta para explorar. Dê uma olhada ou continue lendo. Você encontra esta visão geral em Configurações → Novidades.</string>
     <string name="whats_new_word_guidance">Guias de palavras mais claros</string>
+    <string name="release_151_text">Ao importar um arquivo TXT, o Kairo usa o nome do arquivo como título do livro. Os cabeçalhos permanecem no texto.</string>
+    <string name="release_151_duplicates">O Kairo detecta arquivos duplicados com mais precisão. Se o livro já estiver na sua biblioteca, toque em “Abrir livro” para acessá-lo diretamente.</string>
     <string name="release_150_themes">Experimente novas paletas no estúdio de temas. Misture cores, alterne entre variações claras e escuras e veja o resultado em todo o Kairo antes de salvar. Agora também é possível refazer alterações.</string>
     <string name="release_150_rsvp">Escolha e teste um ritmo de leitura nas configurações de RSVP. A opção salva continua selecionada. Em inglês, o RSVP mantém juntas as palavras relacionadas e faz pausas mais naturais nos diálogos.</string>
     <string name="release_150_playback">Ao pausar, a palavra atual fica no centro do trecho. A repetição e os saltos estão mais precisos. Você mantém sua posição ao mudar as configurações durante a pausa.</string>

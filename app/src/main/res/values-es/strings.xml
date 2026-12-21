@@ -382,6 +382,7 @@
     <string name="starting_tutorial_hint_hold_exit">Mantén pulsado para salir</string>
     <string name="starting_tutorial_hint_close_exit">Toca X para salir</string>
     <string name="toast_import_duplicate_detail">Ya está en tu biblioteca: %1$s. No se añadió duplicado.</string>
+    <string name="action_open_book">Abrir libro</string>
     <string name="toast_import_failed_blocked">Importación fallida: ese sitio bloqueó la extracción del artículo.</string>
     <string name="toast_import_failed_not_found">Importación fallida: no se encontró ese enlace de artículo.</string>
     <string name="toast_import_failed_network">Importación fallida: no se pudo alcanzar ese enlace. Revisa tu conexión e inténtalo de nuevo.</string>

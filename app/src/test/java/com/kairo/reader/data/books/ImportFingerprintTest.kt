@@ -3,6 +3,8 @@ package com.kairo.reader.data.books
 import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.BookId
 import com.kairo.reader.core.model.Chapter
+import com.kairo.reader.data.local.toDomain
+import com.kairo.reader.data.local.toEntity
 import java.io.ByteArrayInputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -89,6 +91,16 @@ class ImportFingerprintTest {
             ImportFingerprint.contentFingerprint(first),
             ImportFingerprint.contentFingerprint(changed),
         )
+    }
+
+    @Test
+    fun contentFingerprintMatchesAfterChapterFallbackButRespectsAuthoredContents() {
+        val parsed = book("Novel", emptyList(), "One\nTwo")
+        val restored = parsed.toEntity().toDomain(parsed.chapters.map { it.toEntity(parsed.id) })
+        val authored = restored.copy(tableOfContents = restored.tableOfContents.map { it.copy(label = "Prologue") })
+
+        assertEquals(ImportFingerprint.contentFingerprint(parsed), ImportFingerprint.contentFingerprint(restored))
+        assertNotEquals(ImportFingerprint.contentFingerprint(parsed), ImportFingerprint.contentFingerprint(authored))
     }
 
     @Test

@@ -31,13 +31,14 @@ internal object TextFileParserEngine {
     fun parse(request: BinaryBookParseRequest): Book =
         when (request.sourceExtension.lowercase(Locale.ROOT)) {
             "html", "htm" -> parseHtml(request)
-            "txt", "md", "markdown" -> parseLooseText(request)
+            "txt" -> parseLooseText(request, request.sourceDisplayName.toFilenameTitle())
+            "md", "markdown" -> parseLooseText(request)
             else -> throw IllegalArgumentException("Unsupported text file format")
         }
 
-    private fun parseLooseText(request: BinaryBookParseRequest): Book {
+    private fun parseLooseText(request: BinaryBookParseRequest, fileTitle: String? = null): Book {
         val content = BookTextDecoder.decode(request.bytes, detectMarkupCharset = false)
-        val parsed = TextImportParser.parse(TextImportRequest(content = content))
+        val parsed = TextImportParser.parse(TextImportRequest(content, fileTitle), useHeadingAsTitle = fileTitle == null)
         return parsed.toBook(request.bookId).withFallbackTitle(request.sourceDisplayName)
     }
 
@@ -109,7 +110,8 @@ internal object TextFileParserEngine {
             .replace('_', ' ')
             .replace('-', ' ')
             .normalizeWhitespace()
-            .ifBlank { DEFAULT_IMPORTED_TEXT_TITLE }
+            .takeIf { name -> name.any { !it.isWhitespace() && !Character.isIdentifierIgnorable(it) } }
+            ?: DEFAULT_IMPORTED_TEXT_TITLE
 
     private fun String.normalizeWhitespace(): String =
         replace(Regex("\\s+"), " ").trim()

@@ -52,13 +52,39 @@ class WhatsNewDeviceTest {
     }
 
     @Test
-    fun changelogCanReplayTourAndReachOlderVersions() {
+    fun invitationWithoutTourOpensChangelogDirectly() {
+        var opened = false
+        composeRule.setContent {
+            KairoTheme {
+                ReleaseInvitationDialog(
+                    version = releaseNotes.firstNotNullOf { it.version },
+                    hasTour = false,
+                    onSkip = {},
+                    onStartTour = { error("No tour available") },
+                    onViewChangelog = { opened = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText(text(R.string.whats_new_take_tour)).assertDoesNotExist()
+        composeRule.onNodeWithText(text(R.string.whats_new_view_changelog)).performClick()
+        composeRule.runOnIdle { assertEquals(true, opened) }
+    }
+
+    @Test
+    fun changelogShowsLatestChangesAndOnlyOffersAvailableTours() {
         var tours = 0
         composeRule.setContent {
             KairoTheme { ChangelogScreen(onBack = {}, onStartTour = { tours++ }) }
         }
-        composeRule.onNodeWithText(text(R.string.whats_new_take_tour)).performClick()
-        composeRule.runOnIdle { assertEquals(1, tours) }
+        val latest = releaseNotes.first()
+        val tourButton = composeRule.onNodeWithText(text(R.string.whats_new_take_tour))
+        if (latest.tour.isEmpty()) {
+            tourButton.assertDoesNotExist()
+        } else {
+            tourButton.performClick()
+            composeRule.runOnIdle { assertEquals(1, tours) }
+        }
+        composeRule.onNodeWithTag("changelog").performScrollToNode(hasText(text(latest.changes.first())))
         composeRule.onNodeWithTag("changelog").performScrollToNode(
             hasText(composeRule.activity.getString(R.string.whats_new_version, "1.0.8"))
         )
@@ -67,7 +93,7 @@ class WhatsNewDeviceTest {
     @Test
     fun tourActionsRemainReachableAtLargeFontSize() {
         var action = ""
-        val tour = releaseNotes.first().tour
+        val tour = releaseNotes.first { it.tour.isNotEmpty() }.tour
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
                 KairoTheme {
