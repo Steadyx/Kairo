@@ -9,6 +9,8 @@
     <string name="whats_new_invitation_title">Nouveautés de Kairo %1$s</string>
     <string name="whats_new_invitation_body">Votre mise à jour est prête à être explorée. Jetez un œil ou poursuivez votre lecture. Retrouvez cette présentation dans Paramètres → Nouveautés.</string>
     <string name="whats_new_word_guidance">Des repères de mots plus clairs</string>
+    <string name="release_151_text">Pour les nouveaux imports TXT, Kairo utilise le nom du fichier comme titre du livre. Les intertitres restent dans le texte.</string>
+    <string name="release_151_duplicates">Kairo détecte mieux les fichiers en double. Si le livre est déjà dans votre bibliothèque, touchez « Ouvrir le livre » pour y accéder directement.</string>
     <string name="release_150_themes">Essayez de nouvelles palettes dans le studio de thèmes. Mélangez les couleurs, alternez entre variantes claires et sombres et prévisualisez le résultat dans toute l’application avant d’enregistrer. Vous pouvez aussi rétablir une modification annulée.</string>
     <string name="release_150_rsvp">Choisissez et testez un rythme de lecture dans les paramètres RSVP. Le rythme enregistré reste sélectionné. En anglais, RSVP regroupe les mots liés et marque des pauses plus naturelles dans les dialogues.</string>
     <string name="release_150_playback">En pause, le mot en cours apparaît au centre du passage. La relecture et les sauts sont plus précis. Vous gardez votre place si vous modifiez les paramètres pendant la pause.</string>

@@ -9,6 +9,8 @@
     <string name="whats_new_invitation_title">Kairo %1$s 的新功能</string>
     <string name="whats_new_invitation_body">更新已准备就绪。可以快速了解，也可以继续阅读。随时可从“设置 → 更新内容”再次查看。</string>
     <string name="whats_new_word_guidance">更清晰的单词引导</string>
+    <string name="release_151_text">新导入的 TXT 文件会以文件名作为书名，文中的各级标题会保留在正文中。</string>
+    <string name="release_151_duplicates">Kairo 现在能更准确地识别重复文件。如果书籍已在书库中，点按“打开书籍”即可直接阅读。</string>
     <string name="release_150_themes">在主题工作室试试新配色。你可以随机搭配颜色，切换浅色和深色方案，保存前还能在整个应用中预览效果。现在也可以重做已撤销的编辑。</string>
     <string name="release_150_rsvp">在 RSVP 设置中选择并预览阅读节奏。再次打开时，已保存的选项仍会显示为选中状态。阅读英文时，相关单词会组合显示，对话中的停顿也更自然。</string>
     <string name="release_150_playback">暂停时，当前单词会显示在段落中央。重读和跳转更准确，暂停期间更改设置也能保留阅读位置。</string>

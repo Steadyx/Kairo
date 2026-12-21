@@ -17,6 +17,11 @@ internal data class ReleaseNotes(
 @Suppress("MagicNumber") // Android version codes from the corresponding release tags.
 internal val releaseNotes = listOf(
     ReleaseNotes(
+        version = "1.5.1",
+        versionCode = 18,
+        changes = listOf(R.string.release_151_text, R.string.release_151_duplicates),
+    ),
+    ReleaseNotes(
         version = "1.5.0",
         versionCode = 17,
         changes = listOf(
