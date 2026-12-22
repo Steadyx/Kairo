@@ -20,8 +20,9 @@ internal fun buildReaderBlocks(
     paragraphs: List<Paragraph>,
     imagePaths: List<String>,
 ): List<ReaderBlock> {
-    if (paragraphs.isEmpty() && imagePaths.isEmpty() && htmlContent.isBlank()) {
-        return emptyList()
+    // Only <img> and SVG <image> can interrupt the already tokenized paragraphs.
+    if (imagePaths.isEmpty() && !htmlContent.contains("<im", ignoreCase = true)) {
+        return paragraphs.map(::ReaderParagraphBlock)
     }
 
     val markers = extractHtmlBlockMarkers(htmlContent, imagePaths)
