@@ -7,28 +7,13 @@ fun List<Token>.toParagraphs(): List<Paragraph> {
     if (isEmpty()) return emptyList()
 
     val paragraphs = mutableListOf<Paragraph>()
-    val currentTokens = mutableListOf<Token>()
     var startIndex = 0
-
     forEachIndexed { index, token ->
-        when (token.type) {
-            TokenType.PARAGRAPH_BREAK, TokenType.PAGE_BREAK -> {
-                if (currentTokens.isNotEmpty()) {
-                    paragraphs.add(Paragraph(currentTokens.toList(), startIndex))
-                    currentTokens.clear()
-                }
-                startIndex = index + 1
-            }
-            else -> {
-                currentTokens.add(token)
-            }
+        if (token.type == TokenType.PARAGRAPH_BREAK || token.type == TokenType.PAGE_BREAK) {
+            if (index > startIndex) paragraphs.add(Paragraph(subList(startIndex, index), startIndex))
+            startIndex = index + 1
         }
     }
-
-    // Don't forget the last paragraph (no trailing PARAGRAPH_BREAK)
-    if (currentTokens.isNotEmpty()) {
-        paragraphs.add(Paragraph(currentTokens.toList(), startIndex))
-    }
-
+    if (startIndex < size) paragraphs.add(Paragraph(subList(startIndex, size), startIndex))
     return paragraphs
 }

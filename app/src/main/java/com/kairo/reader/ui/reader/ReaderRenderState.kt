@@ -79,6 +79,8 @@ internal fun rememberReaderRenderState(
             }
         }
     val images = remember(source) { buildReaderImagePresentation(source) }
+    val pages = remember(source, images) { buildVisualChapterPages(source.textPages, images.visibleBlocks, source.tokens) }
+    val chapterDataHash = remember(chapterData) { chapterData?.hashCode() ?: 0 }
     val pagePresentation =
         remember(source, images, safeFocusIndex, pageIndexOverride, focusIndex, chapterIndex, chapterData) {
             buildReaderPagePresentation(
@@ -88,7 +90,8 @@ internal fun rememberReaderRenderState(
                 pageIndexOverride = pageIndexOverride,
                 focusIndex = focusIndex,
                 chapterIndex = chapterIndex,
-                chapterDataHash = chapterData?.hashCode() ?: 0,
+                chapterDataHash = chapterDataHash,
+                pages = pages,
             )
         }
 
@@ -161,8 +164,8 @@ private fun buildReaderPagePresentation(
     focusIndex: Int,
     chapterIndex: Int,
     chapterDataHash: Int,
+    pages: List<ChapterPage>,
 ): ReaderPagePresentation {
-    val pages = buildVisualChapterPages(source.textPages, images.visibleBlocks, source.tokens)
     val resolvedPageIndex = resolveReaderPageIndex(pages, safeFocusIndex, pageIndexOverride)
     val currentPage = pages.getOrNull(resolvedPageIndex)
     val displayBlocks =
