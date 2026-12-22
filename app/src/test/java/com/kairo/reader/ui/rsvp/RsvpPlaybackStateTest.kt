@@ -14,6 +14,31 @@ import org.junit.Test
 
 class RsvpPlaybackStateTest {
     @Test
+    fun savingDuringWindowHandoffResumesAtTheFirstUnreadWord() {
+        val tokens = List(3) { Token("word", TokenType.WORD) }
+        val frame = RsvpFrame(listOf(tokens[1]), 120L, originalTokenIndex = 1)
+        val initial = createContext(frames = listOf(frame), tokens = tokens)
+        val context = initial.copy(frameState = initial.frameState.copy(nextWindowStart = 2))
+        context.runtime.currentTokenIndex = 1
+        assertEquals(1, currentResumePoint(context).tokenIndex)
+        advanceFrame(context)
+        assertEquals(2, currentResumePoint(context).tokenIndex)
+        assertEquals(-1, currentResumePoint(context).resumeCursor)
+    }
+
+    @Test
+    fun sentenceReplayCanRequestTextBeforeTheLoadedHistory() {
+        val tokens = List(20_000) { Token("word", TokenType.WORD) }
+        val frames = (1_000..1_100).map { RsvpFrame(listOf(tokens[it]), 120L, originalTokenIndex = it) }
+        val context = createContext(frames = frames, tokens = tokens)
+        context.runtime.frameIndex = 50
+        context.runtime.isPlaying = false
+        replaySentence(context)
+        assertEquals(0, currentResumePoint(context).tokenIndex)
+        assertFalse(context.runtime.isPlaying)
+    }
+
+    @Test
     fun frameLoadConfigKeyIgnoresTempoAndTracksFrameAffectingChanges() {
         val baseConfig = RsvpConfig(tempoMsPerWord = 120L, baseWpm = 500, commaPauseMs = 95L)
 

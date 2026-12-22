@@ -7,10 +7,12 @@ import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.nearestWordIndex
 import com.kairo.reader.core.rsvp.RsvpEngine
 import com.kairo.reader.core.rsvp.RsvpGenerationOptions
+import com.kairo.reader.core.rsvp.engine.applyPlaybackEffects
 import com.kairo.reader.core.rsvp.engine.normalizedForPlayback
 
-internal const val WINDOW_HISTORY = 512
-private const val WINDOW_AHEAD = 2_048
+// Include the engine’s 240-token context while keeping a deep seek under 1,500 input tokens.
+internal const val WINDOW_HISTORY = 256
+private const val WINDOW_AHEAD = 1_024
 private const val WINDOW_LOOKAHEAD = 128
 
 /** Keep replay history, but never analyze the entire prefix when resuming deep in a book. */
@@ -24,39 +26,48 @@ internal fun RsvpEngine.playbackWindow(
     val offset = (start - WINDOW_HISTORY).coerceAtLeast(0)
     val end = (start + WINDOW_AHEAD + WINDOW_LOOKAHEAD).coerceAtMost(tokens.size)
     val local = tokens.subList(offset, end)
-    val baseConfig = config.normalizedForPlayback().withoutPlaybackEffects()
-    val generated = generateFrames(local, 0, baseConfig, options)
-    // Hand off at a whole reading unit. Keep intervening paragraph pauses and all parts of split words.
-    val cut = if (end == tokens.size) {
-        -1
+    val normalized = config.normalizedForPlayback()
+    val baseConfig = normalized.withoutPlaybackEffects()
+    val generated = generateFrames(local, 0, baseConfig, options).toMutableList()
+    val localStart = start - offset
+    val split = generated.readingUnitAcross(localStart)
+    if (split >= 0) splitReadingUnit(generated, split, local, localStart, baseConfig, options)
+
+    // Keep the following word through blink generation so adjacent repeats remain distinct.
+    val next = if (end == tokens.size) {
+        null
     } else {
-        generated.indices.firstOrNull { index ->
-            val frame = generated[index]
-            frame.originalTokenIndex >= start - offset + WINDOW_AHEAD &&
-                frame.originalTokenIndex != generated.getOrNull(index - 1)?.originalTokenIndex &&
-                frame.tokens.any { it.type == TokenType.WORD }
-        } ?: -1
+        generated.nextWholeWord(localStart + WINDOW_AHEAD)?.plus(offset)
+            ?: (end until tokens.size).firstOrNull { tokens[it].type == TokenType.WORD }
     }
-    val next = if (cut >= 0) {
-        offset + generated[cut].originalTokenIndex
-    } else {
-        (end until tokens.size).firstOrNull { tokens[it].type == TokenType.WORD }
+    val timing = if (next == null) normalized else normalized.copy(endDelayMs = 0L, rampDownFrames = 0)
+    applyPlaybackEffects(generated, timing, generated.indexOfFirst { it.originalTokenIndex == localStart })
+    val frames = buildList {
+        for (frame in generated) {
+            if (next != null && frame.originalTokenIndex + offset >= next) break
+            val absolute = frame.inChapter(offset)
+            // A punctuation run can extend past the entire lookahead.
+            add(if (absolute.nextOriginalTokenIndex == end) absolute.copy(nextOriginalTokenIndex = next ?: tokens.size) else absolute)
+        }
     }
-    val base = RsvpFrameSet(if (cut >= 0) generated.subList(0, cut) else generated, baseConfig.tempoMsPerWord)
-    val playback = buildSeekableFrameSet(
-        local,
-        base,
-        if (next == null) config else config.copy(endDelayMs = 0L, rampDownFrames = 0),
-        start - offset,
-        this,
-        options,
-    )
     return RsvpFrameSet(
-        frames = playback.frames.map { it.inChapter(offset) },
-        baseTempoMs = playback.baseTempoMs,
-        initialRampStartFrameIndex = playback.initialRampStartFrameIndex,
+        frames = frames,
+        baseTempoMs = normalized.tempoMsPerWord,
+        initialRampStartFrameIndex = frames.indexOfFirst { it.originalTokenIndex == start }.coerceAtLeast(0),
         nextWindowStart = next,
     )
+}
+
+// A phrase can end with the first part of a hyphenated word. Keep its remaining parts here.
+private fun List<RsvpFrame>.nextWholeWord(minimum: Int): Int? {
+    var coveredUntil = minimum
+    for (frame in this) {
+        if (frame.originalTokenIndex >= coveredUntil && frame.tokens.any { it.type == TokenType.WORD }) {
+            return frame.originalTokenIndex
+        }
+        coveredUntil = maxOf(coveredUntil, frame.displayOriginalEndExclusive)
+    }
+    return null
 }
 
 internal fun RsvpFrame.inChapter(offset: Int): RsvpFrame {

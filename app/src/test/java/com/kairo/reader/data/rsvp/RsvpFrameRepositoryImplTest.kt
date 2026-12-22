@@ -26,6 +26,26 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RsvpFrameRepositoryImplTest {
     @Test
+    fun clearingAllBooksDuringTokenLoadingPreventsStaleFramesFromBeingCached() = runTest {
+        val tokens = BlockingTokenRepository()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repository = RsvpFrameRepositoryImpl(
+            tokens,
+            CountingEngine(),
+            object : DispatcherProvider {
+                override val default = dispatcher
+                override val io = dispatcher
+            },
+        )
+        val request = async { repository.getSeekableFrames(BookId("stale"), 0, RsvpConfig()) }
+        tokens.started.await()
+        repository.clearCache()
+        tokens.release.complete(Unit)
+        request.join()
+        assertEquals(0, repository.cacheSize())
+    }
+
+    @Test
     fun invalidateBookSynchronouslyClearsOnlyThatBooksFrames() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val engine = CountingEngine()

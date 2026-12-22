@@ -11,6 +11,7 @@ internal fun alignRuntimeToFrameSet(
     book: RsvpBookContext,
 ) {
     if (frameSet.frames.isEmpty()) return
+    runtime.pendingWindowTarget = null
     runtime.frameIndex =
         alignFrameIndex(
             frames = frameSet.frames,
@@ -50,6 +51,9 @@ internal fun currentResumePoint(context: RsvpUiContext): RsvpResumePoint {
     val runtime = context.runtime
     val frames = context.frameState.frames
     val book = context.state.book
+    val pending = runtime.pendingWindowTarget
+        ?: context.frameState.nextWindowStart?.takeIf { hasConsumedLoadedFrames(runtime, frames) }
+    if (pending != null) return RsvpResumePoint(pending, tempoMsPerWord = runtime.currentTempoMsPerWord)
     // During a settings reload the single preview frame may still have the previous chapter frame index.
     val currentIndex = resolveCurrentTokenIndex(frames, runtime.frameIndex, runtime.currentTokenIndex)
     val safeIndex =
@@ -102,6 +106,7 @@ internal fun advanceFrame(context: RsvpUiContext) {
     val frames = context.frameState.frames
     if (frames.isEmpty()) return
 
+    runtime.pendingWindowTarget = null
     if (runtime.frameIndex < frames.lastIndex) {
         runtime.frameIndex += 1
         return

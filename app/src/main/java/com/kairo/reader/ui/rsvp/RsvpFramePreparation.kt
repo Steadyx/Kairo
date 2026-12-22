@@ -122,6 +122,7 @@ internal fun prepareRsvpNavigation(context: RsvpUiContext): RsvpUiContext {
             isComplete = true,
             frameIndexMap = chapter.frameIndexMap,
             initialRampStartFrameIndex = chapter.initialRampStartFrameIndex,
+            nextWindowStart = chapter.nextWindowStart,
         ),
     )
 }
@@ -140,18 +141,24 @@ internal suspend fun followPlaybackWindow(
     val frames = current.frames
     if (frames.isEmpty()) return
     val canGoBack = frames.first().originalTokenIndex > 0 && current.initialRampStartFrameIndex > 0
-    snapshotFlow {
+    val canMoveForward = frames.last().originalTokenIndex > frames[current.initialRampStartFrameIndex].originalTokenIndex
+    fun requestedStart(): Int? {
         val index = runtime.frameIndex
-        when {
+        return when {
             runtime.isExiting || runtime.completed -> null
+            runtime.pendingWindowTarget != null -> runtime.pendingWindowTarget
+            hasConsumedLoadedFrames(runtime, frames) -> current.nextWindowStart
             canGoBack && index == 0 -> frames.first().originalTokenIndex
             current.nextWindowStart == null -> null
-            runtime.isScrubbing && index == frames.lastIndex -> frames.last().originalTokenIndex
-            index >= frames.lastIndex - WINDOW_PREPARE_FRAMES && !runtime.isScrubbing -> current.nextWindowStart
+            canMoveForward && index == frames.lastIndex && !runtime.isPlaying -> frames.last().originalTokenIndex
+            index >= frames.lastIndex - WINDOW_PREPARE_FRAMES && runtime.isPlaying && !runtime.isScrubbing -> current.nextWindowStart
             else -> null
         }
-    }.collectLatest { target ->
-        if (target == null) return@collectLatest
+    }
+    // A replacement can reset the frame index to zero before Compose disposes this window.
+    var published = false
+    snapshotFlow { requestedStart() }.collectLatest { target ->
+        if (published || target == null) return@collectLatest
         val continuing = target == current.nextWindowStart
         val replacement = runCatching {
             repository.getSeekableFrames(
@@ -163,14 +170,15 @@ internal suspend fun followPlaybackWindow(
             )
         }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         if (continuing) {
-            snapshotFlow { hasConsumedLoadedFrames(runtime, frames) }.first { it }
+            snapshotFlow { runtime.pendingWindowTarget == target || hasConsumedLoadedFrames(runtime, frames) }.first { it }
         }
-        if (runtime.isExiting || runtime.completed) return@collectLatest
+        if (requestedStart() != target) return@collectLatest
+        published = true
         if (replacement == null || replacement.frames.isEmpty()) {
             publish(null)
             return@collectLatest
         }
-        if (continuing) {
+        if (continuing || runtime.pendingWindowTarget != null) {
             runtime.currentTokenIndex = target
             runtime.currentResumeCursor = -1
         } else {

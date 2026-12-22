@@ -18,7 +18,6 @@ import com.kairo.reader.core.rsvp.engine.SKIPPABLE_BOUNDARY_PUNCTUATION
 import com.kairo.reader.core.rsvp.text.boundaryBeforeForPunctuation
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.max
 import kotlin.math.min
 
 internal data class BionicTextChunk(
@@ -148,16 +147,15 @@ private fun buildBionicChunkSplits(
         val nextFrameIndex = frameIndex + 1
         val nextFrame = frames.getOrNull(nextFrameIndex)
         if (nextFrame == null) {
-            val endToken =
-                max(frame.safeConsumedEnd(tokens.size), frame.safeDisplayEnd(tokens.size))
-                    .coerceIn(0, tokens.size)
+            // The continuation can be thousands of structural tokens beyond the last visible word.
+            val endToken = frame.safeDisplayEnd(tokens.size)
             splits +=
                 BionicChunkSplit(
                     endFrameIndexExclusive = frames.size,
                     endTokenIndexExclusive = endToken,
                     nextStartFrameIndex = frames.size,
                     nextStartTokenIndex = tokens.size,
-                    boundary = bionicBoundaryBefore(tokens, endToken),
+                    boundary = bionicBoundaryBefore(tokens, maxOf(endToken, frame.nextOriginalTokenIndex)),
                 )
             return@forEachIndexed
         }
@@ -326,9 +324,6 @@ private fun List<Token>.findPreviousWord(beforeIndex: Int): Token? {
 
 private fun RsvpFrame.safeDisplayStart(tokenCount: Int): Int =
     displayOriginalStartIndex.coerceIn(0, (tokenCount - 1).coerceAtLeast(0))
-
-private fun RsvpFrame.safeConsumedEnd(tokenCount: Int): Int =
-    max(displayOriginalEndExclusive, nextOriginalTokenIndex).coerceIn(0, tokenCount)
 
 private fun RsvpFrame.safeDisplayEnd(tokenCount: Int): Int =
     displayOriginalEndExclusive.coerceIn(0, tokenCount)

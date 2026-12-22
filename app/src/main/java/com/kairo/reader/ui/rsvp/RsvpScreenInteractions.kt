@@ -17,6 +17,7 @@ import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.nearestWordIndex
 import com.kairo.reader.core.rsvp.RsvpSpeedControl
+import com.kairo.reader.data.token.MAX_CACHED_CHAPTER_TOKENS
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -171,7 +172,15 @@ private fun replayReadingContext(initialContext: RsvpUiContext, sentence: Boolea
     runtime.completed = false
     runtime.rampStartFrameIndex = runtime.frameIndex
     runtime.resumePreparationScale = 1.0
-    syncRuntimePositionFromVisibleFrame(runtime, frames, context.state.book)
+    runtime.pendingWindowTarget = replayTokenIndex.takeIf {
+        tokens.size > MAX_CACHED_CHAPTER_TOKENS && context.frameState.isComplete && it < frames.first().originalTokenIndex
+    }
+    if (runtime.pendingWindowTarget != null) {
+        runtime.currentTokenIndex = replayTokenIndex
+        runtime.currentResumeCursor = -1
+    } else {
+        syncRuntimePositionFromVisibleFrame(runtime, frames, context.state.book)
+    }
     runtime.replayRequest++
     runtime.replayPreparationPending = !runtime.isPlaying
     runtime.scheduledFrameIndex = -1
@@ -476,6 +485,7 @@ private fun startScrubbing(context: RsvpUiContext) {
     val runtime = context.runtime
     runtime.wasPlayingBeforeScrub = runtime.isPlaying
     runtime.isPlaying = false
+    runtime.pendingWindowTarget = null
     runtime.isScrubbing = true
     runtime.completed = false
     runtime.dragStartFrameIndex = runtime.frameIndex
@@ -507,9 +517,17 @@ private fun handleSweep(context: RsvpUiContext) {
     val frameDelta = step * SWEEP_FRAME_STEP
     val targetIndex = (runtime.frameIndex + frameDelta).coerceIn(0, frames.lastIndex)
     if (targetIndex != runtime.frameIndex) {
+        runtime.pendingWindowTarget = null
         runtime.frameIndex = targetIndex
         runtime.completed = false
         context.haptics.onFrameStep()
+    } else if (context.frameState.isComplete && context.state.book.tokens.size > MAX_CACHED_CHAPTER_TOKENS) {
+        // A long gap can leave just one word in the window, so a swipe cannot move the frame index.
+        runtime.pendingWindowTarget = if (frameDelta > 0) {
+            context.frameState.nextWindowStart
+        } else {
+            findWordAtOrBefore(context.state.book.tokens, frames.first().originalTokenIndex - 1).takeIf { it >= 0 }
+        }
     }
     runtime.dragAccumulatorX -= step * SWEEP_SWIPE_THRESHOLD_PX
 }

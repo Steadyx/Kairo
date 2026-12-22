@@ -30,15 +30,29 @@ class RsvpFramePreparationTest {
     private val chapter = RsvpFrameSet(emptyList(), config.tempoMsPerWord)
 
     @Test
-    fun nextWindowWaitsForConsumptionAndContinuesWithoutStartupDelay() = runTest {
+    fun pausedWindowWithOnlyOneWordWaitsForAdvanceInsteadOfReloadingItself() = runTest {
+        val word = RsvpFrame(listOf(book.tokens.first()), 120L, originalTokenIndex = 0, nextOriginalTokenIndex = 90)
+        val current = RsvpFrameSet(listOf(word), 120L, nextWindowStart = 90)
+        val runtime = RsvpRuntimeState().apply { isPlaying = false }
+        var calls = 0
+        backgroundScope.launch { followPlaybackWindow(current, runtime, book, config, repository { chapter }) { calls++ } }
+        runCurrent()
+        assertEquals(0, calls)
+        runtime.currentTokenIndex = 90
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun replayOutsideHistoryPublishesTheRequestedWordAndStaysPaused() = runTest {
         val frames = book.tokens.mapIndexed { index, token -> RsvpFrame(listOf(token), 120L, originalTokenIndex = index) }
-        val first = RsvpFrameSet(frames.take(60), 120L, nextWindowStart = 60)
-        val next = RsvpFrameSet(frames.drop(50), 120L, initialRampStartFrameIndex = 10)
+        val current = RsvpFrameSet(frames.drop(50), 120L, initialRampStartFrameIndex = 10)
         val runtime = RsvpRuntimeState().apply {
-            frameIndex = 59
-            currentTokenIndex = 59
+            isPlaying = false
+            currentTokenIndex = 12
+            pendingWindowTarget = 12
         }
-        var requested = false
         val repo = object : RsvpFrameRepository by repository({ chapter }) {
             override suspend fun getSeekableFrames(
                 bookId: BookId,
@@ -47,23 +61,99 @@ class RsvpFramePreparationTest {
                 startIndex: Int,
                 options: RsvpGenerationOptions,
             ): RsvpFrameSet {
-                assertEquals(60, startIndex)
+                assertEquals(12, startIndex)
+                return RsvpFrameSet(frames, 120L, initialRampStartFrameIndex = startIndex)
+            }
+        }
+        var published: RsvpFrameSet? = null
+        backgroundScope.launch { followPlaybackWindow(current, runtime, book, config, repo) { published = it } }
+        runCurrent()
+        assertEquals(12, requireNotNull(published).frames[runtime.frameIndex].originalTokenIndex)
+        assertNull(runtime.pendingWindowTarget)
+        assertFalse(runtime.isPlaying)
+    }
+
+    @Test
+    fun pausedForwardSweepCanFinishLoadingAfterTheFingerLifts() = runTest {
+        val frames = book.tokens.mapIndexed { index, token -> RsvpFrame(listOf(token), 120L, originalTokenIndex = index) }
+        val current = RsvpFrameSet(frames.take(60), 120L, nextWindowStart = 60)
+        val runtime = RsvpRuntimeState().apply {
+            isPlaying = false
+            isScrubbing = true
+            frameIndex = 59
+            currentTokenIndex = 59
+        }
+        val release = CompletableDeferred<Unit>()
+        val requests = mutableListOf<Int>()
+        val repo = object : RsvpFrameRepository by repository({ chapter }) {
+            override suspend fun getSeekableFrames(
+                bookId: BookId,
+                chapterIndex: Int,
+                config: RsvpConfig,
+                startIndex: Int,
+                options: RsvpGenerationOptions,
+            ): RsvpFrameSet {
+                requests += startIndex
+                release.await()
+                return RsvpFrameSet(frames.drop(30), 120L, initialRampStartFrameIndex = startIndex - 30)
+            }
+        }
+        var published: RsvpFrameSet? = null
+        backgroundScope.launch { followPlaybackWindow(current, runtime, book, config, repo) { published = it } }
+        runCurrent()
+        runtime.isScrubbing = false
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        release.complete(Unit)
+        runCurrent()
+        assertEquals(listOf(59), requests)
+        assertEquals(59, requireNotNull(published).frames[runtime.frameIndex].originalTokenIndex)
+        assertFalse(runtime.isPlaying)
+    }
+
+    @Test
+    fun nextWindowWaitsForConsumptionAndContinuesWithoutStartupDelay() = checkHandoff(history = 10)
+
+    @Test
+    fun firstFrameAfterAGapDoesNotTriggerARewindInThePreviousWindow() = checkHandoff(history = 0)
+
+    private fun checkHandoff(history: Int) = runTest {
+        val frames = book.tokens.mapIndexed { index, token -> RsvpFrame(listOf(token), 120L, originalTokenIndex = index) }
+        val first = RsvpFrameSet(frames.subList(10, 60), 120L, initialRampStartFrameIndex = 10, nextWindowStart = 60)
+        val next = RsvpFrameSet(frames.drop(60 - history), 120L, initialRampStartFrameIndex = history)
+        val runtime = RsvpRuntimeState().apply {
+            frameIndex = first.frames.lastIndex
+            currentTokenIndex = 59
+        }
+        val requests = mutableListOf<Int>()
+        val repo = object : RsvpFrameRepository by repository({ chapter }) {
+            override suspend fun getSeekableFrames(
+                bookId: BookId,
+                chapterIndex: Int,
+                config: RsvpConfig,
+                startIndex: Int,
+                options: RsvpGenerationOptions,
+            ): RsvpFrameSet {
+                requests += startIndex
                 assertEquals(0L, config.startDelayMs)
                 assertEquals(0, config.rampUpFrames)
-                requested = true
                 return next
             }
         }
         var published: RsvpFrameSet? = null
         backgroundScope.launch { followPlaybackWindow(first, runtime, book, config, repo) { published = it } }
         runCurrent()
-        assertTrue(requested)
+        assertEquals(listOf(60), requests)
         assertNull(published)
         runtime.currentTokenIndex = 60
         Snapshot.sendApplyNotifications()
         runCurrent()
         assertSame(next, published)
-        assertEquals(10, runtime.frameIndex)
+        // Dispatch the new position before Compose disposes the previous window.
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        assertEquals(listOf(60), requests)
+        assertEquals(history, runtime.frameIndex)
         assertEquals(60, runtime.currentTokenIndex)
     }
 

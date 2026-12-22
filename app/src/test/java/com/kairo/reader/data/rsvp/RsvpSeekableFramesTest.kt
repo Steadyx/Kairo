@@ -30,6 +30,65 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class RsvpSeekableFramesTest {
     @Test
+    fun seekingPastASplitWordStartsOnTheNextWordEvenWhenTheyShareAFrame() = runTest {
+        val tokens = listOf("world", "found", "one-two-three", "A").map { Token(it, TokenType.WORD) }
+        val repository = repository(StandardTestDispatcher(testScheduler), tokens, RecordingEngine())
+        val config = RsvpConfig(enablePhraseChunking = true, maxWordsPerUnit = 3)
+        val set = repository.getSeekableFrames(BookId("end"), 0, config, tokens.lastIndex)
+        assertEquals(tokens.lastIndex, set.frames[set.initialRampStartFrameIndex].originalTokenIndex)
+        assertEquals("A", set.frames.last().tokens.single().text)
+    }
+
+    @Test
+    fun groupedHyphenatedWordStaysIntactAcrossWindowCutsAndDirectSeeks() = runTest {
+        val tail = Tokenizer().tokenize(Chapter(0, null, "", ". What about the mother-in-law? … perhaps. ".repeat(50)))
+        val tokens = List(1_020) { Token("word", TokenType.WORD) } + tail
+        val start = tokens.indexOfFirst { it.text == "mother-in-law" }
+        val config = RsvpConfig(enablePhraseChunking = true, maxWordsPerUnit = 3, blinkMode = BlinkMode.SUBTLE)
+        val options = RsvpGenerationOptions.fromLanguageTag("fr")
+        val engine = ComprehensionRsvpEngine()
+        val first = engine.playbackWindow(tokens, 0, config, options)
+        assertTrue(first.frames.last().displayOriginalEndExclusive <= requireNotNull(first.nextWindowStart))
+
+        val repository = repository(StandardTestDispatcher(testScheduler), tokens, RecordingEngine())
+        val book = BookId("grouped")
+        val cached = repository.getSeekableFrames(book, 0, config, start, options)
+        val fresh = repository.getFrames(book, 0, config, start, options)
+        assertEquals("mother-", fresh.frames.first().tokens.first().text)
+        val window = engine.playbackWindow(tokens, start, config, options)
+        for (set in listOf(cached, window)) {
+            val words = set.frames.filter { it.originalTokenIndex in (start - 1)..start }
+                .flatMap { it.tokens }.filter { it.type == TokenType.WORD }.map { it.text }
+            assertEquals(listOf("the", "mother-", "in-", "law"), words)
+            assertEquals("mother-", set.frames[set.initialRampStartFrameIndex].tokens.first().text)
+        }
+    }
+
+    @Test
+    fun windowKeepsRepeatedWordSeparationAcrossTheCut() {
+        val tokens = List(5_000) { Token("reading", TokenType.WORD) }
+        val config = RsvpConfig(enablePhraseChunking = false, blinkMode = BlinkMode.SUBTLE)
+        val window = ComprehensionRsvpEngine().playbackWindow(tokens, 0, config, RsvpGenerationOptions.DEFAULT)
+        assertTrue(window.frames.any { it.isRepeatedWordSeparation })
+        assertTrue(window.frames.last().isRepeatedWordSeparation)
+        assertEquals(window.nextWindowStart, window.frames.last().nextOriginalTokenIndex)
+    }
+
+    @Test
+    fun windowAdvancesAcrossLongPunctuationRunsAndEndsAtTheRealChapterEnd() {
+        val tokens = List(6_000) { index ->
+            if (index == 0 || index == 3_000) Token("word", TokenType.WORD) else Token(".", TokenType.PUNCTUATION)
+        }
+        val engine = ComprehensionRsvpEngine()
+        val first = engine.playbackWindow(tokens, 0, RsvpConfig(), RsvpGenerationOptions.DEFAULT)
+        assertEquals(3_000, first.nextWindowStart)
+        assertEquals(3_000, first.frames.last().nextOriginalTokenIndex)
+        val last = engine.playbackWindow(tokens, 3_000, RsvpConfig(), RsvpGenerationOptions.DEFAULT)
+        assertEquals(null, last.nextWindowStart)
+        assertEquals(tokens.size, last.frames.last().nextOriginalTokenIndex)
+    }
+
+    @Test
     fun largeChapterSkipsPrefetchAndPlaysEveryWordOnceInBoundedWindows() = runTest {
         val tokens = List(MAX_CACHED_CHAPTER_TOKENS + 1) { index ->
             if (index % 128 == 127) Token("\n", TokenType.PARAGRAPH_BREAK) else Token("word", TokenType.WORD)
@@ -58,7 +117,7 @@ class RsvpSeekableFramesTest {
         assertEquals(tokens.indices.toList(), played)
         val preview = repository.getPreviewFrames(tokens, tokens.lastIndex, config)
         assertEquals(tokens.lastIndex, preview.frames.single().originalTokenIndex)
-        assertTrue(engine.inputSizes.all { it <= 3_000 })
+        assertTrue(engine.inputSizes.all { it <= 1_500 })
     }
 
     @Test

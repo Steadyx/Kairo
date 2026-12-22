@@ -60,6 +60,8 @@ class RsvpFrameRepositoryImpl(
     private val cacheLock = Any()
     private val inFlight = mutableMapOf<CacheKey, Deferred<RsvpFrameSet>>()
     private val bookGenerations = mutableMapOf<String, Long>()
+    private var globalGeneration = 0L
+    private var generationCounter = 0L
     private val engineDispatcher = dispatcherProvider.default.limitedParallelism(1)
     private val previewDispatcher = dispatcherProvider.default
     private val scope = CoroutineScope(SupervisorJob() + dispatcherProvider.default)
@@ -139,8 +141,10 @@ class RsvpFrameRepositoryImpl(
             }
         }
         val baseFrameSet = ensureFramesAsync(baseKey, tokens, baseConfig).await()
-        val playbackFrameSet = baseFrameSet.asPlaybackFrameSet(safeStartIndex, config)
-        if (!playbackFrameSet.startsBefore(safeStartIndex)) return playbackFrameSet
+        if (baseFrameSet.frames.readingUnitAcross(safeStartIndex) < 0) {
+            val playback = baseFrameSet.asPlaybackFrameSet(safeStartIndex, config)
+            if (!playback.startsBefore(safeStartIndex)) return playback
+        }
 
         val exactKey =
             CacheKey(
@@ -325,15 +329,8 @@ class RsvpFrameRepositoryImpl(
     override fun clearCache() {
         val deferredToCancel =
             synchronized(cacheLock) {
-                val affectedBookIds =
-                    buildSet {
-                        addAll(bookGenerations.keys)
-                        addAll(cache.keys.map { key -> key.bookId })
-                        addAll(inFlight.keys.map { key -> key.bookId })
-                    }
-                affectedBookIds.forEach { bookId ->
-                    bookGenerations[bookId] = generationOfLocked(bookId) + 1L
-                }
+                globalGeneration = ++generationCounter
+                bookGenerations.clear()
                 cache.clear()
                 inFlight.values.toList().also { inFlight.clear() }
             }
@@ -343,7 +340,7 @@ class RsvpFrameRepositoryImpl(
     override fun invalidateBook(bookId: BookId) {
         val deferredToCancel =
             synchronized(cacheLock) {
-                bookGenerations[bookId.value] = generationOfLocked(bookId.value) + 1L
+                bookGenerations[bookId.value] = ++generationCounter
                 cache.keys.removeAll { key -> key.bookId == bookId.value }
                 inFlight
                     .filterKeys { key -> key.bookId == bookId.value }
@@ -357,7 +354,7 @@ class RsvpFrameRepositoryImpl(
     private fun currentGeneration(bookId: BookId): Long =
         synchronized(cacheLock) { generationOfLocked(bookId.value) }
 
-    private fun generationOfLocked(bookId: String): Long = bookGenerations[bookId] ?: 0L
+    private fun generationOfLocked(bookId: String): Long = bookGenerations[bookId] ?: globalGeneration
 
     private companion object {
         private const val CACHE_INITIAL_CAPACITY = 12

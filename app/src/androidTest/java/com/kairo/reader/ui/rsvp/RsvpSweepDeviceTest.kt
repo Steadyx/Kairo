@@ -23,9 +23,12 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kairo.reader.TestActivity
 import com.kairo.reader.core.model.BlinkMode
+import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
+import com.kairo.reader.core.tokenization.Tokenizer
+import com.kairo.reader.ui.reader.ReaderChapterProcessor
 import com.kairo.reader.ui.theme.KairoTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -38,6 +41,53 @@ import org.junit.runner.RunWith
 class RsvpSweepDeviceTest {
     @get:Rule
     val rule = createAndroidComposeRule<TestActivity>()
+
+    @Test
+    fun pausedSwipeCanCrossAGapWiderThanTheLoadedWindowInBothDirections() {
+        val last = 20_000
+        val separator = Token("\n", TokenType.PARAGRAPH_BREAK)
+        val fixture = RsvpDeviceFixture(List(last + 1) { if (it == 0 || it == last) word() else separator }, config())
+        fixture.state = fixture.state.copy(initialIsPlaying = false)
+        rule.setContent {
+            Box(Modifier.fillMaxSize().testTag("sweep-surface")) {
+                KairoTheme { RsvpScreen(fixture.state, fixture.callbacks, fixture.dependencies) }
+            }
+        }
+        awaitLoaded(fixture, 1)
+        assertEquals(0, fixture.position?.tokenIndex)
+        sweep(forward = true)
+        awaitLoaded(fixture, 2)
+        assertEquals(last, fixture.position?.tokenIndex)
+        sweep(forward = false)
+        awaitLoaded(fixture, 3)
+        assertEquals(0, fixture.position?.tokenIndex)
+        assertTrue(fixture.consumed.isEmpty())
+        assertTrue(!fixture.finished)
+    }
+
+    @Test
+    fun novelSizedChapterCanReopenAndSeekDeepIntoPlayback() = runBlocking<Unit> {
+        val text = "They waited beside the quiet station while the morning train arrived at 9:30. “Is it time?” she asked."
+        val chapter = Chapter(0, null, "<p>$text</p>".repeat(6_000), "$text\n\n".repeat(6_000))
+        val tokenizer = Tokenizer()
+        repeat(4) {
+            val before = SystemClock.elapsedRealtime()
+            val tokens = tokenizer.tokenize(chapter)
+            val parsed = SystemClock.elapsedRealtime()
+            val data = requireNotNull(ReaderChapterProcessor().process(chapter, tokens, 300))
+            val ready = SystemClock.elapsedRealtime()
+            assertEquals(6_000, data.paragraphs.size)
+            assertEquals(155_999, tokens.size)
+            val fixture = RsvpDeviceFixture(tokens, config())
+            val window = fixture.dependencies.frameRepository.getSeekableFrames(fixture.state.book.bookId, 0, config(), 104_000)
+            assertEquals(104_000, window.frames[window.initialRampStartFrameIndex].originalTokenIndex)
+            assertTrue(window.frames.size < 3_000)
+            Log.i(
+                "RsvpSweepBenchmark",
+                "156k tokens: tokenize=${parsed - before} ms, pages=${ready - parsed} ms, seek=${SystemClock.elapsedRealtime() - ready} ms",
+            )
+        }
+    }
 
     @Test
     fun fullChapterSweepSurvivesBothOrientationChangesAndSettingsReload() {
