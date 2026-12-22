@@ -44,6 +44,7 @@ import com.kairo.reader.core.model.UserPreferences
 import com.kairo.reader.core.model.nearestWordIndex
 import com.kairo.reader.core.rsvp.RsvpConfigResolver
 import com.kairo.reader.core.rsvp.RsvpGenerationOptions
+import com.kairo.reader.data.token.MAX_CACHED_CHAPTER_TOKENS
 import com.kairo.reader.ui.reader.FileReaderImageBoundsResolver
 import com.kairo.reader.ui.reader.ReaderScreen
 import com.kairo.reader.ui.reader.ReaderUiState
@@ -389,6 +390,7 @@ private fun PrefetchReaderFrames(
     ) {
         if (!hasInitialized) return@LaunchedEffect
         val tokens = uiState.chapterData?.tokens?.takeIf { it.isNotEmpty() } ?: return@LaunchedEffect
+        if (tokens.size > MAX_CACHED_CHAPTER_TOKENS) return@LaunchedEffect
         val safeStartIndex = tokens.nearestWordIndex(uiState.focusIndex).coerceIn(0, tokens.lastIndex)
         container.rsvpFrameRepository.prefetchFrames(
             BookId(bookId),

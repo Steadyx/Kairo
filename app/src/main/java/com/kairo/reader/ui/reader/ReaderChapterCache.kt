@@ -1,5 +1,7 @@
 package com.kairo.reader.ui.reader
 
+import com.kairo.reader.data.token.MAX_CACHED_CHAPTER_TOKENS
+
 internal class ReaderChapterCache(private val maxEntries: Int = DEFAULT_MAX_ENTRIES,) {
     private val lock = Any()
     private val chapters =
@@ -14,6 +16,7 @@ internal class ReaderChapterCache(private val maxEntries: Int = DEFAULT_MAX_ENTR
     }
 
     operator fun set(chapterIndex: Int, data: ChapterData) {
+        if (data.tokens.size > MAX_CACHED_CHAPTER_TOKENS) return
         synchronized(lock) { chapters[chapterIndex] = data }
     }
 

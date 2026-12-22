@@ -7,6 +7,7 @@ import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.countWords
 import com.kairo.reader.core.tokenization.TokenizerRegistry
 import com.kairo.reader.data.books.BookRepository
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -21,15 +22,22 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
     TokenRepository {
     private data class CacheKey(val bookId: String, val chapterIndex: Int, val languageTag: String?,)
 
-    // LRU cache with max 10 chapters to prevent unbounded memory growth.
+    // Large chapters stay reusable while the reader owns them, then become collectible on exit.
+    private class CachedTokens(tokens: List<Token>) {
+        private val retained = tokens.takeIf { it.size <= MAX_CACHED_CHAPTER_TOKENS }
+        private val reference = WeakReference(tokens)
+
+        fun get(): List<Token>? = retained ?: reference.get()
+    }
+
     private val cache =
-        object : LinkedHashMap<CacheKey, List<Token>>(
+        object : LinkedHashMap<CacheKey, CachedTokens>(
             CACHE_INITIAL_CAPACITY,
             CACHE_LOAD_FACTOR,
             true,
         ) {
             override fun removeEldestEntry(
-                eldest: MutableMap.MutableEntry<CacheKey, List<Token>>?
+                eldest: MutableMap.MutableEntry<CacheKey, CachedTokens>?
             ): Boolean = size > MAX_CACHED_CHAPTERS
         }
     private val cacheLock = Any()
@@ -60,7 +68,7 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
         chapter: Chapter? = null,
     ): Deferred<List<Token>> = synchronized(cacheLock) {
         val loadKey = LoadKey(key, generation)
-        cache[key]?.takeIf { generationOfLocked(key.bookId) == generation }?.let { CompletableDeferred(it) }
+        cache[key]?.get()?.takeIf { generationOfLocked(key.bookId) == generation }?.let { CompletableDeferred(it) }
             ?: inFlight[loadKey]
             ?: loadScope.async(start = CoroutineStart.LAZY) {
                 try {
@@ -72,7 +80,7 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
                     if (isCurrentGeneration(bookId, generation)) {
                         updateChapterWordCount(bookId, key.chapterIndex, tokens)
                         synchronized(cacheLock) {
-                            if (generationOfLocked(key.bookId) == generation) cache[key] = tokens
+                            if (generationOfLocked(key.bookId) == generation) cache[key] = CachedTokens(tokens)
                         }
                     }
                     tokens

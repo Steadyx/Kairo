@@ -13,6 +13,7 @@ import com.kairo.reader.core.model.nearestWordIndex
 import com.kairo.reader.core.tokenization.needsChapterWordCountRepair
 import com.kairo.reader.data.books.BookRepository
 import com.kairo.reader.data.search.codePointOffsetToUtf16Offset
+import com.kairo.reader.data.token.MAX_CACHED_CHAPTER_TOKENS
 import com.kairo.reader.data.token.TokenRepository
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -385,6 +386,8 @@ class ReaderViewModel(
     ) {
         val book = session.book
 
+        if (book.chapters[currentIndex].wordCount > MAX_CACHED_CHAPTER_TOKENS) return
+        if ((book.chapters.getOrNull(currentIndex + 1)?.wordCount ?: 0) > MAX_CACHED_CHAPTER_TOKENS) return
         viewModelScope.launch(tokenizationDispatcher) {
             listOf(currentIndex + 1)
                 .filter { it in book.chapters.indices }

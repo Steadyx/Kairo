@@ -51,6 +51,24 @@ class ReaderViewModelConcurrencyTest {
     fun nextRequestClearsPreviousLastPageForUncachedDestination() = assertNextClearsPreviousPage(cached = false)
 
     @Test
+    fun readerDoesNotPreloadANovelAlongsideTheCurrentChapter() = runTest(testDispatcher) {
+        val chapters = listOf(textChapter(0, "Intro"), textChapter(1, "Novel").copy(wordCount = 166_489), textChapter(2, "End"))
+        val book = Book(BookId("book"), "Book", emptyList(), chapters = chapters)
+        val provider = object : DispatcherProvider {
+            override val default = testDispatcher
+            override val io = testDispatcher
+        }
+        val tokens = FakeTokenRepository()
+        val viewModel = ReaderViewModel(FakeBookRepository(book, chapters), tokens, provider)
+        viewModel.loadBook(book)
+        advanceUntilIdle()
+        assertEquals(listOf(0), tokens.requestedChapters)
+        viewModel.loadChapter(1)
+        advanceUntilIdle()
+        assertEquals(listOf(0, 1), tokens.requestedChapters)
+    }
+
+    @Test
     fun loadBookRestoresImagePageIndex() = runTest(testDispatcher) {
         val chapters = listOf(imageChapter(0, "kairo_epub_assets/book/images/a.png"))
         val book = Book(BookId("book"), "Book", emptyList(), chapters = chapters)
