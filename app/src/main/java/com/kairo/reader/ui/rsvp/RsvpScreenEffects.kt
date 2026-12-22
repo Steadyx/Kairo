@@ -284,7 +284,8 @@ internal fun shouldCompleteAtLoadedFrameBoundary(context: RsvpUiContext): Boolea
     context.frameState.frames.isNotEmpty() &&
         context.runtime.frameIndex >= context.frameState.frames.lastIndex &&
         !context.frameState.isLoading &&
-        context.frameState.isComplete
+        context.frameState.isComplete &&
+        context.frameState.nextWindowStart == null
 
 internal fun effectivePlaybackTempoMs(
     baseTempoMs: Long,

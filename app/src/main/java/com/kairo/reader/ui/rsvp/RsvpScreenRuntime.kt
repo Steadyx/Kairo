@@ -22,6 +22,7 @@ internal data class RsvpFrameLoadState(
     val loadFailed: Boolean = false,
     val frameIndexMap: RsvpFrameIndexMap = RsvpFrameIndexMap.from(frames),
     val initialRampStartFrameIndex: Int = 0,
+    val nextWindowStart: Int? = null,
 )
 
 internal data class RsvpTimingInfo(val minTempoMs: Long, val maxTempoMs: Long, val tempoScale: Double,)

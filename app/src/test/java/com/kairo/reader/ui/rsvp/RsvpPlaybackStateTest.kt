@@ -241,6 +241,16 @@ class RsvpPlaybackStateTest {
     }
 
     @Test
+    fun intermediateWindowIsPlayableButCannotFinishTheChapter() {
+        val initial = createContext(frames = listOf(RsvpFrame(listOf(Token("word", TokenType.WORD)), 120L)))
+        val context = initial.copy(frameState = initial.frameState.copy(nextWindowStart = 1))
+        assertTrue(isFrameSetReadyForPlayback(context.frameState, ReadingPresentationMode.BIONIC))
+        advanceFrame(context)
+        assertFalse(context.runtime.completed)
+        assertTrue(hasConsumedLoadedFrames(context.runtime, context.frameState.frames))
+    }
+
+    @Test
     fun manualAdvanceDoesNotCompletePreviewFrames() {
         var finished = false
         val context =
