@@ -39,6 +39,8 @@ class Tokenizer {
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
         val tokens = mutableListOf<Token>()
+        // A novel can repeat the same immutable word or punctuation hundreds of thousands of times.
+        val shared = if (cleanedText.length > LARGE_CHAPTER_CHARS) HashMap<Token, Token>() else null
 
         paragraphs.forEachIndexed { index, paragraph ->
             val isPageBreak = isPageBreakParagraph(paragraph)
@@ -50,7 +52,7 @@ class Tokenizer {
                         pauseAfterMs = 0L,
                     )
             } else {
-                tokens += tokenizeParagraph(paragraph, quotes)
+                tokenizeParagraph(paragraph, quotes, tokens, shared)
             }
 
             val nextParagraph = paragraphs.getOrNull(index + 1)
@@ -69,7 +71,8 @@ class Tokenizer {
         }
 
         // Apply links - try multiple strategies
-        val linked = applyLinks(tokens.withoutInlinePhysicalPageBreaks().toMutableList(), chapter)
+        val filtered = tokens.withoutInlinePhysicalPageBreaks()
+        val linked = applyLinks(if (filtered === tokens) tokens else filtered.toMutableList(), chapter)
         return HtmlEmphasisApplier.apply(
             linked,
             chapter.htmlContent,
@@ -107,15 +110,19 @@ class Tokenizer {
         return parts
     }
 
-    private fun tokenizeParagraph(paragraph: String, quotes: QuoteState): List<Token> {
-        val tokens = mutableListOf<Token>()
+    private fun tokenizeParagraph(
+        paragraph: String,
+        quotes: QuoteState,
+        tokens: MutableList<Token>,
+        shared: HashMap<Token, Token>?,
+    ) {
         val text = normalizeEllipses(paragraph)
         val roles = punctuationRoles(text)
         val matcher = TOKEN_REGEX.toPattern().matcher(text)
 
         while (matcher.find()) {
             val part = matcher.group()
-            when {
+            val token = when {
                 part.isEmpty() -> continue
                 part.length == 1 &&
                     (
@@ -126,34 +133,36 @@ class Tokenizer {
                     val char = part[0]
                     val normalizedPunctuation = quotes.consume(char)
 
-                    tokens +=
-                        Token(
-                            text = normalizedPunctuation.toString(),
-                            type = TokenType.PUNCTUATION,
-                            punctuationRole = roles[matcher.start()],
-                            pauseAfterMs = 0L,
-                            isDialogue = quotes.inDialogue,
-                        )
+                    Token(
+                        text = normalizedPunctuation.toString(),
+                        type = TokenType.PUNCTUATION,
+                        punctuationRole = roles[matcher.start()],
+                        pauseAfterMs = 0L,
+                        isDialogue = quotes.inDialogue,
+                    )
                 }
                 else -> {
                     // This is a word (possibly with contractions like "don't" or hyphenation)
                     val analysis = WordAnalyzer.analyze(part)
 
-                    tokens +=
-                        Token(
-                            text = part,
-                            type = TokenType.WORD,
-                            orpIndex = analysis.orpIndex,
-                            syllableCount = analysis.syllableCount,
-                            frequencyScore = analysis.frequencyScore,
-                            complexityMultiplier = analysis.complexityMultiplier,
-                            isClauseBoundary = analysis.isClauseBoundary,
-                            isDialogue = quotes.inDialogue,
-                        )
+                    Token(
+                        text = part,
+                        type = TokenType.WORD,
+                        orpIndex = analysis.orpIndex,
+                        syllableCount = analysis.syllableCount,
+                        frequencyScore = analysis.frequencyScore,
+                        complexityMultiplier = analysis.complexityMultiplier,
+                        isClauseBoundary = analysis.isClauseBoundary,
+                        isDialogue = quotes.inDialogue,
+                    )
                 }
             }
+            tokens += when {
+                shared == null -> token
+                shared.size < MAX_SHARED_TOKENS -> shared.getOrPut(token) { token }
+                else -> shared[token] ?: token
+            }
         }
-        return tokens
     }
 
     private class QuoteState {
@@ -355,6 +364,8 @@ class Tokenizer {
         }
 
     companion object {
+        private const val LARGE_CHAPTER_CHARS = 100_000
+        private const val MAX_SHARED_TOKENS = 32_768
         private const val FORM_FEED = "\u000C"
         private const val FORM_FEED_MARKER = "KAIRO_PAGE_BREAK"
 

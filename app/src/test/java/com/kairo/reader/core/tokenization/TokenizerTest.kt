@@ -21,6 +21,17 @@ class TokenizerTest {
         )
 
     @Test
+    fun repeatedTokensShareStorageWithoutLosingDialogueOrPositions() {
+        val tokens = tokenizer.tokenize(chapter("İstanbul İstanbul “İstanbul”\n\n".repeat(5_000)))
+        assertEquals(29_999, tokens.size)
+        assertTrue(tokens[0] === tokens[1])
+        assertTrue(tokens[0] === tokens[6])
+        assertFalse(tokens[0].isDialogue)
+        assertTrue(tokens[3].isDialogue)
+        assertEquals(TokenType.PARAGRAPH_BREAK, tokens[5].type)
+    }
+
+    @Test
     fun preservesSourcePositionsAndDisplaySpacingInsideCompactExpressions() {
         val text = "Café at 9:30 p.m. with Zoë."
         val tokens = tokenizer.tokenize(chapter(text))
