@@ -14,6 +14,7 @@ import com.kairo.reader.core.rsvp.RsvpEngine
 import com.kairo.reader.core.rsvp.RsvpGenerationOptions
 import com.kairo.reader.core.rsvp.engine.applyPlaybackEffects
 import com.kairo.reader.core.tokenization.Tokenizer
+import com.kairo.reader.data.token.MAX_CACHED_CHAPTER_TOKENS
 import com.kairo.reader.data.token.TokenRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,6 +29,55 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RsvpSeekableFramesTest {
+    @Test
+    fun largeChapterSkipsPrefetchAndPlaysEveryWordOnceInBoundedWindows() = runTest {
+        val tokens = List(MAX_CACHED_CHAPTER_TOKENS + 1) { index ->
+            if (index % 128 == 127) Token("\n", TokenType.PARAGRAPH_BREAK) else Token("word", TokenType.WORD)
+        }
+        val engine = RecordingEngine()
+        val repository = repository(StandardTestDispatcher(testScheduler), tokens, engine)
+        val book = BookId("novel")
+        val config = RsvpConfig(enablePhraseChunking = false).withoutPlaybackEffects()
+        repository.prefetchFrames(book, 0, config)
+        testScheduler.advanceUntilIdle()
+        assertTrue(engine.starts.isEmpty())
+
+        val played = mutableListOf<Int>()
+        var start = 0
+        while (true) {
+            val set = repository.getSeekableFrames(book, 0, config, start)
+            val index = set.initialRampStartFrameIndex
+            assertEquals(start, set.frames[index].originalTokenIndex)
+            if (start > 0) assertTrue(set.frames.first().originalTokenIndex < start)
+            played += set.frames.drop(index).map { it.originalTokenIndex }
+            val next = set.nextWindowStart ?: break
+            assertTrue(next > start)
+            assertEquals(next, set.frames.last().nextOriginalTokenIndex)
+            start = next
+        }
+        assertEquals(tokens.indices.toList(), played)
+        val preview = repository.getPreviewFrames(tokens, tokens.lastIndex, config)
+        assertEquals(tokens.lastIndex, preview.frames.single().originalTokenIndex)
+        assertTrue(engine.inputSizes.all { it <= 3_000 })
+    }
+
+    @Test
+    fun distantWindowRetainsSplitWordCursorsAndAbsolutePhraseOffsets() = runTest {
+        val start = 19_000
+        val tokens = List(20_000) { Token(if (it == start) "mother-in-law" else "word", TokenType.WORD) }
+        val repository = repository(StandardTestDispatcher(testScheduler), tokens, RecordingEngine())
+        val set = repository.getSeekableFrames(BookId("novel"), 0, RsvpConfig(enablePhraseChunking = false), start)
+        val index = set.frameIndexMap.alignFrameIndex(start, RsvpResumeCursor.fromCharacterOffset(7), set.frames.size)
+        val frame = set.frames[index]
+        assertEquals("in-", frame.tokens.single().text)
+        assertEquals(start, frame.originalTokenIndex)
+        assertEquals(start, frame.displayOriginalStartIndex)
+        assertEquals(start + 1, frame.displayOriginalEndExclusive)
+        assertTrue(set.frames.mapNotNull { it.phraseStartTokenIndex }.all { it >= start - WINDOW_HISTORY })
+        assertEquals(tokens.size, set.frames.last().nextOriginalTokenIndex)
+        assertEquals(null, set.nextWindowStart)
+    }
+
     @Test
     fun distantStartsAndReloadsKeepTheWholeChapterAndReuseGeneration() = runTest {
         val tokens = List(1600) { Token("reading", TokenType.WORD) }
@@ -165,6 +215,7 @@ class RsvpSeekableFramesTest {
         )
 
     private class RecordingEngine : RsvpEngine {
+        val inputSizes = mutableListOf<Int>()
         val starts = mutableListOf<Int>()
         val generatedFrameCounts = mutableListOf<Int>()
         private val delegate = ComprehensionRsvpEngine()
@@ -176,6 +227,7 @@ class RsvpSeekableFramesTest {
             config: RsvpConfig,
             options: RsvpGenerationOptions
         ): List<RsvpFrame> {
+            inputSizes += tokens.size
             starts += startIndex
             return delegate.generateFrames(tokens, startIndex, config, options).also { generatedFrameCounts += it.size }
         }
