@@ -38,7 +38,7 @@ private data class BionicChunkSplit(
 
 private data class BionicMeasuredSplit(val split: BionicChunkSplit, val wordCount: Int, val characterCount: Int,)
 
-private data class BionicTokenMetrics(val wordPrefix: IntArray, val characterPrefix: IntArray,)
+private data class BionicTokenMetrics(val wordPrefix: IntArray, val characterPrefix: IntArray, val offset: Int,)
 
 private data class BionicChunkSelectionContext(
     val metrics: BionicTokenMetrics,
@@ -62,11 +62,12 @@ internal fun buildBionicTextChunks(
     val visualCharacterMaximum = maximumCharacterCount.coerceAtLeast(1)
     val splits = buildBionicChunkSplits(frames, tokens)
     if (splits.isEmpty()) return emptyList()
-    val tokenMetrics = buildBionicTokenMetrics(tokens)
+    var chunkStartToken = frames.first().safeDisplayStart(tokens.size)
+    val end = splits.last().endTokenIndexExclusive.coerceAtLeast(chunkStartToken)
+    val tokenMetrics = buildBionicTokenMetrics(tokens.subList(chunkStartToken, end), chunkStartToken)
 
     val chunks = mutableListOf<BionicTextChunk>()
     var chunkStartFrame = 0
-    var chunkStartToken = frames.first().safeDisplayStart(tokens.size)
     var splitCursor = 0
 
     while (chunkStartFrame < frames.size) {
@@ -116,7 +117,7 @@ internal fun buildBionicTextChunks(
     return chunks
 }
 
-private fun buildBionicTokenMetrics(tokens: List<Token>): BionicTokenMetrics {
+private fun buildBionicTokenMetrics(tokens: List<Token>, offset: Int): BionicTokenMetrics {
     val wordPrefix = IntArray(tokens.size + 1)
     val characterPrefix = IntArray(tokens.size + 1)
     tokens.forEachIndexed { index, token ->
@@ -134,7 +135,7 @@ private fun buildBionicTokenMetrics(tokens: List<Token>): BionicTokenMetrics {
             spacingWeight +
             breakWeight
     }
-    return BionicTokenMetrics(wordPrefix = wordPrefix, characterPrefix = characterPrefix)
+    return BionicTokenMetrics(wordPrefix = wordPrefix, characterPrefix = characterPrefix, offset = offset)
 }
 
 private fun buildBionicChunkSplits(
@@ -215,11 +216,11 @@ private fun chooseBionicChunkSplit(
     val semanticHardMaximum = ceil(targetWordCount * 1.35f).toInt().coerceAtLeast(targetWordCount)
     val hardMaximum = min(semanticHardMaximum, maximumWordCount.coerceAtLeast(targetWordCount))
     val candidates = mutableListOf<BionicMeasuredSplit>()
-    val safeStartToken = context.startTokenIndex.coerceIn(0, wordPrefix.lastIndex)
+    val safeStartToken = (context.startTokenIndex - context.metrics.offset).coerceIn(0, wordPrefix.lastIndex)
 
     for (splitIndex in startSplitIndex until splits.size) {
         val split = splits[splitIndex]
-        val safeEndToken = split.endTokenIndexExclusive.coerceIn(safeStartToken, wordPrefix.lastIndex)
+        val safeEndToken = (split.endTokenIndexExclusive - context.metrics.offset).coerceIn(safeStartToken, wordPrefix.lastIndex)
         val wordCount = wordPrefix[safeEndToken] - wordPrefix[safeStartToken]
         val characterCount = characterPrefix[safeEndToken] - characterPrefix[safeStartToken]
         candidates +=

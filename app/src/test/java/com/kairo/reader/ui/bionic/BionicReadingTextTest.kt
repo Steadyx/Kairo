@@ -27,6 +27,14 @@ class BionicReadingTextTest {
     }
 
     @Test
+    fun windowMeasuresOnlyVisibleTokensAndKeepsChapterCoordinates() {
+        val tokens = List(20_000) { word("word") }
+        val frames = (18_000 until 18_004).map { frame(it, it + 1) }
+        val chunks = buildBionicTextChunks(frames, tokens, targetWordCount = 2)
+        assertEquals(listOf(BionicTextChunk(0, 2, 18_000, 18_002), BionicTextChunk(2, 4, 18_002, 18_004)), chunks)
+    }
+
+    @Test
     fun buildBionicTextChunks_doesNotSplitSubwordFramesAcrossChunks() {
         val tokens = listOf(word("reading"), word("flows"))
         val frames =
