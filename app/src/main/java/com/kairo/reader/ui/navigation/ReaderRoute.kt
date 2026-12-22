@@ -234,12 +234,7 @@ internal fun ReaderRoute(input: ReaderRouteInput) {
             onSearchResultSelected = { result ->
                 container.readingSessionCoordinator.rebaseReader(BookId(bookId))
                 buildReaderPosition(BookId(bookId), readerViewModel.uiState.value)?.let(readerPositionSaver::saveImmediate)
-                readerViewModel.loadChapter(
-                    chapterIndex = result.chapterIndex,
-                    initialFocusIndex =
-                    result.tokenIndex.takeIf { result.matchStartCodePointOffset == null },
-                    initialSearchCodePointOffset = result.matchStartCodePointOffset,
-                )
+                readerViewModel.loadChapter(result.chapterIndex, searchResult = result)
             },
             onSaveAnnotation = savedBindings.onSaveAnnotation,
             tutorialState = tutorialState,
@@ -348,7 +343,9 @@ private fun ReaderPositionEffects(
     LaunchedEffect(lifecycleState) {
         if (lifecycleState != Lifecycle.State.RESUMED || !hasInitialized) return@LaunchedEffect
         if (rsvpResult.chapterIndex >= 0 && rsvpResult.safeTokenIndex >= 0) return@LaunchedEffect
+        readerPositionSaver.flush()
         val savedPosition = container.readingPositionRepository.getPosition(BookId(bookId))
+        if (readerViewModel.uiState.value !== uiState) return@LaunchedEffect
         val tokens = uiState.chapterData?.tokens
         if (savedPosition?.chapterIndex == uiState.chapterIndex &&
             !tokens.isNullOrEmpty() &&
@@ -364,8 +361,8 @@ private fun ReaderPositionEffects(
             readerViewModel.setPageIndex(savedPosition.imagePageIndex, savedPosition.tokenIndex)
         }
     }
-    LaunchedEffect(uiState.chapterIndex, uiState.chapterData) {
-        if (!hasInitialized) return@LaunchedEffect
+    LaunchedEffect(uiState.navigationId) {
+        if (!hasInitialized || rsvpResult.chapterIndex >= 0) return@LaunchedEffect
         buildReaderPosition(BookId(bookId), uiState)?.let(readerPositionSaver::saveDebounced)
     }
 }

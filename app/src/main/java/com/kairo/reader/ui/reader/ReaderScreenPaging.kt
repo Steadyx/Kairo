@@ -40,43 +40,7 @@ internal fun buildVisualChapterPages(
         }
     }
 
-    val visualPages = mutableListOf<ChapterPage>()
-
-    fun appendTextPage(
-        page: ChapterPage,
-        startTokenIndex: Int,
-        endTokenIndex: Int,
-    ) {
-        val wordCount =
-            tokens
-                .subList(startTokenIndex, endTokenIndex + 1)
-                .count { it.type == TokenType.WORD }
-        if (wordCount <= 0) return
-        val focusTokenIndex =
-            (startTokenIndex..endTokenIndex)
-                .firstOrNull { index -> tokens.getOrNull(index)?.type == TokenType.WORD }
-                ?: startTokenIndex
-        visualPages += page.copy(
-            index = visualPages.size,
-            startTokenIndex = startTokenIndex,
-            endTokenIndex = endTokenIndex,
-            wordCount = wordCount,
-            kind = ChapterPageKind.TEXT,
-            imagePath = null,
-            imageIndex = null,
-            focusTokenIndex = focusTokenIndex,
-        )
-    }
-
-    textPages.forEach { page ->
-        appendTextPage(
-            page = page,
-            startTokenIndex = page.startTokenIndex,
-            endTokenIndex = page.endTokenIndex,
-        )
-    }
-
-    return visualPages
+    return textPages
 }
 
 internal fun sliceBlocksForPage(

@@ -8,6 +8,17 @@ import org.junit.Test
 
 class ReaderPaginationTest {
     @Test
+    fun preparedTextPagesNeedNoSecondTokenScan() {
+        val tokens = words("one", "two", "three", "four")
+        val pages = buildChapterPages(tokens, wordsPerPage = 2)
+        val unreadable = object : AbstractList<Token>() {
+            override val size = tokens.size
+            override fun get(index: Int): Token = error("Page metadata was already calculated off the UI thread")
+        }
+        assertEquals(pages, buildVisualChapterPages(pages, emptyList(), unreadable))
+    }
+
+    @Test
     fun pagesKeepOpeningPunctuationAndFocusOnWords() {
         listOf("(" to ")", "[" to "]", "“" to "”").forEach { (opening, closing) ->
             val tokens = listOf(punctuation(opening)) + words("Hello", "world") + punctuation(closing) +

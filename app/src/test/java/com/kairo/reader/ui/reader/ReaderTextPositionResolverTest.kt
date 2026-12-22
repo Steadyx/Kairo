@@ -16,6 +16,7 @@ class ReaderTextPositionResolverTest {
             "co\uFEFFoperate alpha cooperate beta",
             "well\u2011known alpha well-known beta",
             "20 ° C alpha 20°C beta",
+            "1º alpha 2º beta",
             "− 35 alpha -35 beta",
             "$ 20 alpha $20 beta",
         )

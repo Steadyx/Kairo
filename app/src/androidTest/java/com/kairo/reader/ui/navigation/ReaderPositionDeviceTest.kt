@@ -20,6 +20,7 @@ import com.kairo.reader.KairoApplication
 import com.kairo.reader.R
 import com.kairo.reader.TestActivity
 import com.kairo.reader.core.model.BookId
+import com.kairo.reader.core.model.TableOfContentsTarget
 import com.kairo.reader.core.model.UserPreferences
 import com.kairo.reader.ui.reader.ReaderViewModel
 import com.kairo.reader.ui.theme.KairoTheme
@@ -27,7 +28,9 @@ import java.io.File
 import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -104,6 +107,22 @@ class ReaderPositionDeviceTest {
             }
             compose.waitUntil(15_000) { reopened.uiState.value.chapterData != null }
             assertEquals(expected, reopened.uiState.value.focusIndex)
+
+            // A contents or search jump inside this chapter must survive Home without a library visit.
+            val data = requireNotNull(reopened.uiState.value.chapterData)
+            val offset = data.plainText.lastIndexOf("visible")
+            val target = data.tokens.indexOfLast { it.text == "visible" }
+            assertTrue(offset > 0 && target > 0)
+            compose.runOnIdle { reopened.loadTableOfContentsTarget(TableOfContentsTarget(1, offset)) }
+            compose.waitUntil(15_000) { reopened.uiState.value.focusIndex == target }
+            compose.waitForIdle()
+            assertEquals(target, reopened.uiState.value.focusIndex)
+            withTimeoutOrNull(5_000) {
+                container.readingPositionRepository.observePositions().first { positions ->
+                    positions.any { it.bookId == book.id && it.chapterIndex == 1 && it.tokenIndex == target }
+                }
+            }
+            assertEquals(target, container.readingPositionRepository.getPosition(book.id)?.tokenIndex)
         } finally {
             compose.runOnIdle { visible.value = false }
             compose.waitForIdle()

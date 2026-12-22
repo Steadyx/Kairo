@@ -3,6 +3,7 @@ package com.kairo.reader.ui.reader
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,12 +29,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -139,6 +143,7 @@ private fun ReaderLoadedContent(
         } else {
             (state.fontSizeSp * STANDARD_PARAGRAPH_SPACING_FACTOR).dp.coerceIn(10.dp, 14.dp)
         }
+    val onFocusBounds = rememberFocusScroll(state.listState, state.focusIndex)
     val gestureModifier =
         Modifier.readerPageGestures(
             state =
@@ -168,7 +173,7 @@ private fun ReaderLoadedContent(
             readerCoverItem(state)
             readerTitlePageItem(state, actions)
             readerHeaderCarouselItem(state, actions)
-            readerBlockItems(state, actions)
+            readerBlockItems(state, actions, onFocusBounds)
         }
     }
 }
@@ -248,9 +253,27 @@ private fun LazyListScope.readerHeaderCarouselItem(
     }
 }
 
+// A single paragraph can be many screens tall. Reveal a new focus once, then leave manual scrolling alone.
+@Composable
+private fun rememberFocusScroll(list: LazyListState, focusIndex: Int): (String, Rect) -> Unit {
+    val focus = remember(list, focusIndex) { mutableStateOf<Pair<String, Rect>?>(null) }
+    LaunchedEffect(focus.value) {
+        val (key, bounds) = focus.value ?: return@LaunchedEffect
+        val viewport = list.layoutInfo
+        val item = viewport.visibleItemsInfo.firstOrNull { it.key == key } ?: return@LaunchedEffect
+        val start = viewport.viewportStartOffset
+        val end = viewport.viewportEndOffset - viewport.afterContentPadding
+        if (item.offset + bounds.top < start || item.offset + bounds.bottom > end) {
+            list.scrollBy(item.offset + bounds.center.y - (start + end) / 2f)
+        }
+    }
+    return remember(focus) { { key, bounds -> focus.value = key to bounds } }
+}
+
 private fun LazyListScope.readerBlockItems(
     state: ReaderContentState,
     actions: ReaderContentActions,
+    onFocusBounds: (String, Rect) -> Unit,
 ) {
     items(items = state.displayBlocks, key = { it.key }) { block ->
         when (block) {
@@ -276,6 +299,7 @@ private fun LazyListScope.readerBlockItems(
                         onSelectionStart = actions.onSelectionStart,
                         onSelectionExtend = actions.onSelectionExtend,
                         onSelectionCancel = actions.onSelectionCancel,
+                        onFocusBounds = { onFocusBounds(block.key, it) },
                     ),
                 )
             is ReaderImageBlock ->

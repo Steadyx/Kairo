@@ -24,12 +24,6 @@ internal class ReaderChapterCache(private val maxEntries: Int = DEFAULT_MAX_ENTR
         chapters.containsKey(chapterIndex)
     }
 
-    fun transformAll(transform: (ChapterData) -> ChapterData) {
-        synchronized(lock) {
-            chapters.entries.forEach { entry -> entry.setValue(transform(entry.value)) }
-        }
-    }
-
     fun clear() {
         synchronized(lock) { chapters.clear() }
     }

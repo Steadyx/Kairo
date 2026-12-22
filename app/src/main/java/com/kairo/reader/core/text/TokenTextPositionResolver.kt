@@ -9,29 +9,41 @@ object TokenTextPositionResolver {
         plainText: String,
         tokens: List<Token>,
         characterOffset: Int,
-    ): Int {
-        if (tokens.isEmpty()) return 0
-        val targetOffset = characterOffset.coerceIn(0, plainText.length)
-        if (targetOffset == 0) return tokens.nearestWordIndex(0)
+    ): Int = resolveTokenIndices(plainText, tokens, listOf(characterOffset)).getValue(characterOffset)
+
+    // Resolve all anchors in one forward pass even when the contents list is out of order.
+    internal fun resolveTokenIndices(
+        plainText: String,
+        tokens: List<Token>,
+        characterOffsets: List<Int>,
+    ): Map<Int, Int> {
+        if (characterOffsets.isEmpty()) return emptyMap()
+        val firstWord = tokens.nearestWordIndex(0)
+        if (tokens.isEmpty() || plainText.isEmpty() || characterOffsets.all { it <= 0 }) {
+            return characterOffsets.associateWith { firstWord }
+        }
+        val targets = characterOffsets.distinct().sorted()
+        val positions = targets.takeWhile { it <= 0 }.associateWithTo(mutableMapOf()) { firstWord }
         val source = canonicalText(plainText)
         var searchFrom = 0
-        var lastWordIndex = tokens.nearestWordIndex(0)
+        var lastWordIndex = firstWord
         tokens.forEachIndexed { index, token ->
-            if (token.type == TokenType.PARAGRAPH_BREAK || token.type == TokenType.PAGE_BREAK) {
-                return@forEachIndexed
-            }
-            val text = canonicalText(token.text).text
+            if (token.type == TokenType.PARAGRAPH_BREAK || token.type == TokenType.PAGE_BREAK) return@forEachIndexed
+            val text = if (token.text.all { it.isLetterOrDigit() && it != 'º' }) token.text else canonicalText(token.text).text
             if (text.isEmpty()) return@forEachIndexed
             val start = source.text.indexOf(text, startIndex = searchFrom)
             if (start < 0) return@forEachIndexed
-            val endExclusive = start + text.length
-            if (source.offsets[start] >= targetOffset || targetOffset <= source.offsets[endExclusive - 1]) {
-                return tokens.nearestWordIndex(index)
+            searchFrom = start + text.length
+            val end = source.offsets[searchFrom - 1]
+            while (positions.size < targets.size && targets[positions.size] <= end) {
+                val target = targets[positions.size]
+                positions[target] = tokens.nearestWordIndex(index)
             }
             if (token.type == TokenType.WORD) lastWordIndex = index
-            searchFrom = endExclusive
+            if (positions.size == targets.size) return positions
         }
-        return tokens.nearestWordIndex(lastWordIndex)
+        while (positions.size < targets.size) positions[targets[positions.size]] = lastWordIndex
+        return positions
     }
 
     // Match tokenizer substitutions while retaining offsets into the unmodified source.

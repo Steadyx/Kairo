@@ -80,7 +80,6 @@ internal fun rememberReaderRenderState(
         }
     val images = remember(source) { buildReaderImagePresentation(source) }
     val pages = remember(source, images) { buildVisualChapterPages(source.textPages, images.visibleBlocks, source.tokens) }
-    val chapterDataHash = remember(chapterData) { chapterData?.hashCode() ?: 0 }
     val pagePresentation =
         remember(source, images, safeFocusIndex, pageIndexOverride, focusIndex, chapterIndex, chapterData) {
             buildReaderPagePresentation(
@@ -90,7 +89,6 @@ internal fun rememberReaderRenderState(
                 pageIndexOverride = pageIndexOverride,
                 focusIndex = focusIndex,
                 chapterIndex = chapterIndex,
-                chapterDataHash = chapterDataHash,
                 pages = pages,
             )
         }
@@ -163,7 +161,6 @@ private fun buildReaderPagePresentation(
     pageIndexOverride: Int?,
     focusIndex: Int,
     chapterIndex: Int,
-    chapterDataHash: Int,
     pages: List<ChapterPage>,
 ): ReaderPagePresentation {
     val resolvedPageIndex = resolveReaderPageIndex(pages, safeFocusIndex, pageIndexOverride)
@@ -195,7 +192,7 @@ private fun buildReaderPagePresentation(
         listHeaderCount = listHeaderCount,
         listItemCount = listHeaderCount + displayBlocks.size,
         focusListIndex = focusBlockIndex + listHeaderCount,
-        listStateKey = buildListStateKey(chapterIndex, chapterDataHash, resolvedPageIndex, pages.isNotEmpty()),
+        listStateKey = "$chapterIndex-$resolvedPageIndex-${currentPage?.startTokenIndex}-${currentPage?.endTokenIndex}",
     )
 }
 
@@ -221,15 +218,3 @@ private fun findFocusBlockIndex(
         val endIndex = paragraph.startIndex + paragraph.tokens.size - 1
         focusIndex in paragraph.startIndex..endIndex
     }.coerceAtLeast(0)
-
-private fun buildListStateKey(
-    chapterIndex: Int,
-    chapterDataHash: Int,
-    resolvedPageIndex: Int,
-    isPagedChapter: Boolean,
-): String =
-    if (isPagedChapter && resolvedPageIndex >= 0) {
-        "$chapterIndex-$chapterDataHash-p$resolvedPageIndex"
-    } else {
-        "$chapterIndex-$chapterDataHash"
-    }

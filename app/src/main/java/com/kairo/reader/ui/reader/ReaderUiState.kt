@@ -1,5 +1,6 @@
 package com.kairo.reader.ui.reader
 
+import com.kairo.reader.core.model.LibrarySearchResult
 import com.kairo.reader.core.model.Token
 
 data class ReaderUiState(
@@ -13,7 +14,12 @@ data class ReaderUiState(
     val bookTotalWords: Int = 0,
     val isLinearChapter: Boolean = true,
     val auxiliaryReturn: ReaderReturnPosition? = null,
+    val searchMatch: ReaderSearchMatch? = null,
+    // A search or contents jump can reuse both the current chapter and the focused word.
+    val navigationId: Int = 0,
 )
+
+data class ReaderSearchMatch(val result: LibrarySearchResult, val tokenRange: IntRange)
 
 data class ReaderReturnPosition(val chapterIndex: Int, val focusIndex: Int, val pageIndex: Int?, val wordIndex: Int = 0,)
 
@@ -27,6 +33,8 @@ data class ChapterData(
     val pages: List<ChapterPage>,
     val wordCountByToken: IntArray,
     val totalWords: Int,
+    val wordsPerPage: Int = DEFAULT_WORDS_PER_PAGE,
+    val contentsPositions: Map<Int, Int> = emptyMap(),
 )
 
 /**
