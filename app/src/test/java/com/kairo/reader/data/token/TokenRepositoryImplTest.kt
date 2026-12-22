@@ -18,10 +18,34 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TokenRepositoryImplTest {
+    @Test
+    fun loadingOtherChaptersDoesNotEvictAnOpenNovelFromPlayback() = runTest {
+        val source = MutableBookRepository()
+        val repository = TokenRepositoryImpl(source, dispatchers(StandardTestDispatcher(testScheduler)))
+        val book = BookId("book")
+        val novel = chapter(0, "word ".repeat(MAX_CACHED_CHAPTER_TOKENS + 1))
+        val open = repository.getTokens(book, 0, novel)
+        for (index in 1..12) repository.getTokens(book, index, chapter(index, "short"))
+
+        val resumed = repository.getTokens(book, 0)
+        assertEquals(0, source.chapterReads)
+        assertSame(open, resumed)
+
+        val other = BookId("other")
+        val otherOpen = repository.getTokens(other, 0, novel)
+        repository.invalidateBook(book)
+        assertEquals("Shared", repository.getTokens(book, 0).first().text)
+        assertSame(otherOpen, repository.getTokens(other, 0))
+        repository.clearCache()
+        assertEquals("Shared", repository.getTokens(other, 0).first().text)
+        assertEquals(2, source.chapterReads)
+    }
+
     @Test
     fun invalidateBookSynchronouslyEvictsOnlyThatBooksTokens() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)

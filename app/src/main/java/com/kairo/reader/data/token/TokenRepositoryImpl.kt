@@ -22,22 +22,16 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
     TokenRepository {
     private data class CacheKey(val bookId: String, val chapterIndex: Int, val languageTag: String?,)
 
-    // Large chapters stay reusable while the reader owns them, then become collectible on exit.
-    private class CachedTokens(tokens: List<Token>) {
-        private val retained = tokens.takeIf { it.size <= MAX_CACHED_CHAPTER_TOKENS }
-        private val reference = WeakReference(tokens)
-
-        fun get(): List<Token>? = retained ?: reference.get()
-    }
-
+    // Background word-count repair can cycle through the entire LRU while a novel is still open.
+    private val largeChapters = mutableMapOf<CacheKey, WeakReference<List<Token>>>()
     private val cache =
-        object : LinkedHashMap<CacheKey, CachedTokens>(
+        object : LinkedHashMap<CacheKey, List<Token>>(
             CACHE_INITIAL_CAPACITY,
             CACHE_LOAD_FACTOR,
             true,
         ) {
             override fun removeEldestEntry(
-                eldest: MutableMap.MutableEntry<CacheKey, CachedTokens>?
+                eldest: MutableMap.MutableEntry<CacheKey, List<Token>>?
             ): Boolean = size > MAX_CACHED_CHAPTERS
         }
     private val cacheLock = Any()
@@ -68,7 +62,8 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
         chapter: Chapter? = null,
     ): Deferred<List<Token>> = synchronized(cacheLock) {
         val loadKey = LoadKey(key, generation)
-        cache[key]?.get()?.takeIf { generationOfLocked(key.bookId) == generation }?.let { CompletableDeferred(it) }
+        val cached = cache[key] ?: largeChapters[key]?.get()
+        cached?.takeIf { generationOfLocked(key.bookId) == generation }?.let { CompletableDeferred(it) }
             ?: inFlight[loadKey]
             ?: loadScope.async(start = CoroutineStart.LAZY) {
                 try {
@@ -80,7 +75,7 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
                     if (isCurrentGeneration(bookId, generation)) {
                         updateChapterWordCount(bookId, key.chapterIndex, tokens)
                         synchronized(cacheLock) {
-                            if (generationOfLocked(key.bookId) == generation) cache[key] = CachedTokens(tokens)
+                            if (generationOfLocked(key.bookId) == generation) cacheTokensLocked(key, tokens)
                         }
                     }
                     tokens
@@ -91,6 +86,15 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
                 inFlight[loadKey] = pending
                 pending.start()
             }
+    }
+
+    private fun cacheTokensLocked(key: CacheKey, tokens: List<Token>) {
+        if (tokens.size <= MAX_CACHED_CHAPTER_TOKENS) {
+            cache[key] = tokens
+        } else {
+            largeChapters.values.removeAll { it.get() == null }
+            largeChapters[key] = WeakReference(tokens)
+        }
     }
 
     private suspend fun updateChapterWordCount(
@@ -106,6 +110,7 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
         synchronized(cacheLock) {
             bookGenerations[bookId.value] = nextGenerationLocked()
             cache.keys.removeAll { key -> key.bookId == bookId.value }
+            largeChapters.keys.removeAll { key -> key.bookId == bookId.value }
             languageTagCache.remove(bookId.value)
         }
     }
@@ -115,6 +120,7 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
             globalGeneration = nextGenerationLocked()
             bookGenerations.clear()
             cache.clear()
+            largeChapters.clear()
             languageTagCache.clear()
         }
     }

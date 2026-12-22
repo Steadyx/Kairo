@@ -21,6 +21,16 @@ class TokenizerTest {
         )
 
     @Test
+    fun poolingPreservesPunctuationDialogueAndNumericNormalization() {
+        val text = "It was − 10 ° C at 9:30 p.m. “Wait… please.” Then 1, 2."
+        val expected = tokenizer.tokenize(chapter(text))
+        val repeated = tokenizer.tokenize(chapter(List(2_000) { text }.joinToString("\n\n")))
+        assertEquals(expected, repeated.take(expected.size))
+        assertEquals(expected, repeated.takeLast(expected.size))
+        assertEquals(2_000 * (expected.size + 1) - 1, repeated.size)
+    }
+
+    @Test
     fun largeHtmlChapterKeepsStructuralPausesInDocumentOrder() {
         val text = "Paragraph\n\n".repeat(5_000) + "Title\n\nQuote\n\nCode\n\nOne\n\nTwo\n\nEnd"
         val html = "<p>Paragraph</p>".repeat(5_000) +

@@ -40,7 +40,7 @@ class Tokenizer {
                 .filter { it.isNotEmpty() }
         val tokens = mutableListOf<Token>()
         // A novel can repeat the same immutable word or punctuation hundreds of thousands of times.
-        val shared = if (cleanedText.length > LARGE_CHAPTER_CHARS) HashMap<Token, Token>() else null
+        val shared = if (cleanedText.length > LARGE_CHAPTER_CHARS) TokenPool() else null
 
         paragraphs.forEachIndexed { index, paragraph ->
             val isPageBreak = isPageBreakParagraph(paragraph)
@@ -114,7 +114,7 @@ class Tokenizer {
         paragraph: String,
         quotes: QuoteState,
         tokens: MutableList<Token>,
-        shared: HashMap<Token, Token>?,
+        shared: TokenPool?,
     ) {
         val text = normalizeEllipses(paragraph)
         val roles = punctuationRoles(text)
@@ -122,7 +122,7 @@ class Tokenizer {
 
         while (matcher.find()) {
             val part = matcher.group()
-            val token = when {
+            tokens += when {
                 part.isEmpty() -> continue
                 part.length == 1 &&
                     (
@@ -133,35 +133,31 @@ class Tokenizer {
                     val char = part[0]
                     val normalizedPunctuation = quotes.consume(char)
 
-                    Token(
+                    val punctuation = Token(
                         text = normalizedPunctuation.toString(),
                         type = TokenType.PUNCTUATION,
                         punctuationRole = roles[matcher.start()],
                         pauseAfterMs = 0L,
                         isDialogue = quotes.inDialogue,
                     )
+                    shared?.punctuation?.getOrPut(punctuation) { punctuation } ?: punctuation
                 }
-                else -> {
-                    // This is a word (possibly with contractions like "don't" or hyphenation)
-                    val analysis = WordAnalyzer.analyze(part)
+                else -> shared?.word(part, quotes.inDialogue) ?: wordToken(part, quotes.inDialogue)
+            }
+        }
+    }
 
-                    Token(
-                        text = part,
-                        type = TokenType.WORD,
-                        orpIndex = analysis.orpIndex,
-                        syllableCount = analysis.syllableCount,
-                        frequencyScore = analysis.frequencyScore,
-                        complexityMultiplier = analysis.complexityMultiplier,
-                        isClauseBoundary = analysis.isClauseBoundary,
-                        isDialogue = quotes.inDialogue,
-                    )
-                }
-            }
-            tokens += when {
-                shared == null -> token
-                shared.size < MAX_SHARED_TOKENS -> shared.getOrPut(token) { token }
-                else -> shared[token] ?: token
-            }
+    private class TokenPool {
+        val punctuation = HashMap<Token, Token>()
+        private val narration = HashMap<String, Token>()
+        private val dialogue = HashMap<String, Token>()
+
+        fun word(text: String, inDialogue: Boolean): Token {
+            val words = if (inDialogue) dialogue else narration
+            words[text]?.let { return it }
+            val token = wordToken(text, inDialogue)
+            if (narration.size + dialogue.size < MAX_SHARED_TOKENS) words[text] = token
+            return token
         }
     }
 
@@ -188,31 +184,34 @@ class Tokenizer {
 
     // Mark separators in place so bookmarks and highlights keep their original token indices.
     private fun punctuationRoles(text: String): Map<Int, PunctuationRole> = buildMap {
-        for (match in COMPACT_EXPRESSION.findAll(text)) {
-            for (index in match.range) {
+        val match = COMPACT_EXPRESSION.toPattern().matcher(text)
+        while (match.find()) {
+            for (index in match.start() until match.end()) {
                 if (text[index] != '.' && text[index] != ':') continue
                 this[index] = when {
-                    index < match.range.last -> PunctuationRole.JOINER
-                    continuesAfterAbbreviation(text, match) -> PunctuationRole.ABBREVIATION
+                    index < match.end() - 1 -> PunctuationRole.JOINER
+                    continuesAfterAbbreviation(text, match.end(), match.group()) -> PunctuationRole.ABBREVIATION
                     else -> PunctuationRole.SEPARATOR
                 }
             }
         }
-        for (match in INLINE_ELLIPSIS.findAll(text)) {
-            this[match.range.first] = PunctuationRole.HESITATION
+        val ellipsis = INLINE_ELLIPSIS.toPattern().matcher(text)
+        while (ellipsis.find()) {
+            this[ellipsis.start()] = PunctuationRole.HESITATION
         }
-        for (match in SPACED_NUMBER_BREAK.findAll(text)) {
-            this[match.range.first] = PunctuationRole.SEPARATOR
+        val numberBreak = SPACED_NUMBER_BREAK.toPattern().matcher(text)
+        while (numberBreak.find()) {
+            this[numberBreak.start()] = PunctuationRole.SEPARATOR
         }
     }
 
-    private fun continuesAfterAbbreviation(text: String, match: MatchResult): Boolean {
-        var cursor = match.range.last + 1
+    private fun continuesAfterAbbreviation(text: String, end: Int, abbreviation: String): Boolean {
+        var cursor = end
         while (cursor < text.length && text[cursor].isWhitespace()) cursor++
         val next = text.getOrNull(cursor) ?: return false
         if (next.isLowerCase() || next in ",;:") return true
-        if (match.value.lowercase() in EXAMPLE_ABBREVIATIONS) return next.isLetterOrDigit()
-        if (!next.isUpperCase() || match.value.lowercase() in CLOCK_ABBREVIATIONS) return false
+        if (abbreviation.lowercase() in EXAMPLE_ABBREVIATIONS) return next.isLetterOrDigit()
+        if (!next.isUpperCase() || abbreviation.lowercase() in CLOCK_ABBREVIATIONS) return false
         val start = cursor
         while (cursor < text.length && text[cursor].isLetter()) cursor++
         return text.substring(start, cursor).lowercase() !in ClauseDetector.sentenceStarters
@@ -312,16 +311,12 @@ class Tokenizer {
         // Collapse a minus-like sign separated from a number:
         // " - 35c" / " – 35c" / " — 35c" / "‑35c" -> "-35c"
         text =
-            text.replace(Regex("(^|[^\\w])[-−–—‐‑‒﹣－]\\s*(\\d)")) { match ->
-                "${match.groupValues[1]}-${match.groupValues[2]}"
-            }
+            text.replace(Regex("(^|[^\\w])[-−–—‐‑‒﹣－]\\s*(\\d)"), "$1-$2")
 
         // Normalize temperature and percent spacing:
         // "20 ° C" -> "20°C", "20 ºF" -> "20°F"
         text =
-            text.replace(Regex("(\\d)\\s*[°º]\\s*([cCfFkK])")) { match ->
-                "${match.groupValues[1]}°${match.groupValues[2]}"
-            }
+            text.replace(Regex("(\\d)\\s*[°º]\\s*([cCfFkK])"), "$1°$2")
         // "20 ℃" -> "20℃"
         text = text.replace(Regex("(\\d)\\s*([℃℉])"), "$1$2")
         // "50 %" -> "50%"
@@ -357,6 +352,20 @@ class Tokenizer {
         }
 
     companion object {
+        private fun wordToken(text: String, inDialogue: Boolean): Token {
+            val analysis = WordAnalyzer.analyze(text)
+            return Token(
+                text = text,
+                type = TokenType.WORD,
+                orpIndex = analysis.orpIndex,
+                syllableCount = analysis.syllableCount,
+                frequencyScore = analysis.frequencyScore,
+                complexityMultiplier = analysis.complexityMultiplier,
+                isClauseBoundary = analysis.isClauseBoundary,
+                isDialogue = inDialogue,
+            )
+        }
+
         private const val LARGE_CHAPTER_CHARS = 100_000
         private const val MAX_SHARED_TOKENS = 32_768
         private const val FORM_FEED = "\u000C"
