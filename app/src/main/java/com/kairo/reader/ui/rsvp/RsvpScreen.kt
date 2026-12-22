@@ -30,6 +30,7 @@ import com.kairo.reader.core.rsvp.engine.frameTimingKey
 import com.kairo.reader.data.rsvp.RsvpFrameIndexMap
 import com.kairo.reader.data.rsvp.RsvpFrameRepository
 import com.kairo.reader.data.rsvp.RsvpFrameSet
+import com.kairo.reader.data.token.MAX_CACHED_CHAPTER_TOKENS
 import com.kairo.reader.ui.tutorial.StartingTutorialOverlayState
 import com.kairo.reader.ui.tutorial.StartingTutorialTargetIds
 import kotlinx.coroutines.CancellationException
@@ -432,9 +433,6 @@ private fun rememberFrameLoadState(
                 tokenCount = instantFrameTokenCount,
             )
         val hadFrames = frameSetState?.frameSet?.frames?.isNotEmpty() == true
-        val hadCompleteFrames =
-            frameSetState?.isComplete == true &&
-                frameSetState?.frameSet?.frames?.isNotEmpty() == true
         if (!hadFrames) isFramesLoading = true
         val chapterFrames = async {
             runCatching {
@@ -453,7 +451,7 @@ private fun rememberFrameLoadState(
         if (isFramesLoading &&
             runtime.isPlaying &&
             presentationMode == ReadingPresentationMode.RSVP &&
-            book.tokens.size > STARTUP_PREVIEW_TOKEN_COUNT
+            book.tokens.size in (STARTUP_PREVIEW_TOKEN_COUNT + 1)..MAX_CACHED_CHAPTER_TOKENS
         ) {
             val preview = loadRsvpOpeningFrames(frameRepository, book, profile.config, loadStartIndex, chapterFrames)
             if (!chapterFrames.isCompleted && preview?.frames?.isNotEmpty() == true) {
@@ -486,7 +484,7 @@ private fun rememberFrameLoadState(
                 loadAttempt += 1
                 return@LaunchedEffect
             }
-            if (!hadCompleteFrames && !hadFrames) {
+            if (!hadFrames) {
                 frameSetState = null
             }
             frameLoadFailed = true
@@ -512,6 +510,13 @@ private fun rememberFrameLoadState(
     val frames = activeFrameSet?.frames.orEmpty()
     val baseTempoMs = activeFrameSet?.baseTempoMs ?: profile.config.tempoMsPerWord
     val isComplete = frameSetState?.isComplete == true && !frameLoadFailed
+    PlaybackWindowEffect(frameSetState, runtime, book, profile.config, frameRepository) { replacement ->
+        if (replacement == null) {
+            frameLoadFailed = true
+        } else {
+            frameSetState = LoadedRsvpFrameSet(replacement, isComplete = true)
+        }
+    }
     val frameIndexMap = activeFrameSet?.frameIndexMap ?: RsvpFrameIndexMap.EMPTY
     return RsvpFrameLoadState(
         frames = frames,
@@ -521,7 +526,23 @@ private fun rememberFrameLoadState(
         loadFailed = frameLoadFailed,
         frameIndexMap = frameIndexMap,
         initialRampStartFrameIndex = activeFrameSet?.initialRampStartFrameIndex ?: 0,
+        nextWindowStart = activeFrameSet?.nextWindowStart,
     )
+}
+
+@Composable
+private fun PlaybackWindowEffect(
+    loaded: LoadedRsvpFrameSet?,
+    runtime: RsvpRuntimeState,
+    book: RsvpBookContext,
+    config: RsvpConfig,
+    repository: RsvpFrameRepository,
+    publish: (RsvpFrameSet?) -> Unit,
+) {
+    if (loaded?.isComplete != true || book.tokens.size <= MAX_CACHED_CHAPTER_TOKENS) return
+    LaunchedEffect(loaded, runtime, book.startIndex, frameLoadConfigKey(config)) {
+        followPlaybackWindow(loaded.frameSet, runtime, book, config, repository, publish)
+    }
 }
 
 private data class LoadedRsvpFrameSet(val frameSet: RsvpFrameSet, val isComplete: Boolean,)

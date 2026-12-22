@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -27,6 +28,81 @@ class RsvpFramePreparationTest {
     private val config = RsvpConfig()
     private val book = RsvpBookContext(BookId("book"), 0, List(100) { Token("word", TokenType.WORD) }, 0)
     private val chapter = RsvpFrameSet(emptyList(), config.tempoMsPerWord)
+
+    @Test
+    fun nextWindowWaitsForConsumptionAndContinuesWithoutStartupDelay() = runTest {
+        val frames = book.tokens.mapIndexed { index, token -> RsvpFrame(listOf(token), 120L, originalTokenIndex = index) }
+        val first = RsvpFrameSet(frames.take(60), 120L, nextWindowStart = 60)
+        val next = RsvpFrameSet(frames.drop(50), 120L, initialRampStartFrameIndex = 10)
+        val runtime = RsvpRuntimeState().apply {
+            frameIndex = 59
+            currentTokenIndex = 59
+        }
+        var requested = false
+        val repo = object : RsvpFrameRepository by repository({ chapter }) {
+            override suspend fun getSeekableFrames(
+                bookId: BookId,
+                chapterIndex: Int,
+                config: RsvpConfig,
+                startIndex: Int,
+                options: RsvpGenerationOptions,
+            ): RsvpFrameSet {
+                assertEquals(60, startIndex)
+                assertEquals(0L, config.startDelayMs)
+                assertEquals(0, config.rampUpFrames)
+                requested = true
+                return next
+            }
+        }
+        var published: RsvpFrameSet? = null
+        backgroundScope.launch { followPlaybackWindow(first, runtime, book, config, repo) { published = it } }
+        runCurrent()
+        assertTrue(requested)
+        assertNull(published)
+        runtime.currentTokenIndex = 60
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        assertSame(next, published)
+        assertEquals(10, runtime.frameIndex)
+        assertEquals(60, runtime.currentTokenIndex)
+    }
+
+    @Test
+    fun scrubbingBackCancelsReadAheadAndRestoresEarlierHistory() = runTest {
+        val frames = book.tokens.mapIndexed { index, token -> RsvpFrame(listOf(token), 120L, originalTokenIndex = index) }
+        val current = RsvpFrameSet(frames.subList(20, 80), 120L, initialRampStartFrameIndex = 10, nextWindowStart = 80)
+        val runtime = RsvpRuntimeState().apply {
+            frameIndex = 50
+            currentTokenIndex = 70
+        }
+        val starts = mutableListOf<Int>()
+        val repo = object : RsvpFrameRepository by repository({ chapter }) {
+            override suspend fun getSeekableFrames(
+                bookId: BookId,
+                chapterIndex: Int,
+                config: RsvpConfig,
+                startIndex: Int,
+                options: RsvpGenerationOptions,
+            ): RsvpFrameSet {
+                starts += startIndex
+                if (startIndex == 80) awaitCancellation()
+                return RsvpFrameSet(frames, 120L, initialRampStartFrameIndex = startIndex)
+            }
+        }
+        var published: RsvpFrameSet? = null
+        backgroundScope.launch { followPlaybackWindow(current, runtime, book, config, repo) { published = it } }
+        runCurrent()
+        runtime.isScrubbing = true
+        runtime.dragStartFrameIndex = 50
+        runtime.frameIndex = 0
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        assertEquals(listOf(80, 20), starts)
+        assertEquals(20, runtime.frameIndex)
+        assertEquals(20, runtime.currentTokenIndex)
+        assertEquals(70, runtime.dragStartFrameIndex)
+        assertEquals(0, requireNotNull(published).frames.first().originalTokenIndex)
+    }
 
     @Test
     fun cachedChapterDoesNotWaitForOpeningGeneration() = runTest {

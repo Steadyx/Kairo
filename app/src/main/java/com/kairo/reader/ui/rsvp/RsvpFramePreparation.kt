@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.select
 
@@ -123,4 +124,62 @@ internal fun prepareRsvpNavigation(context: RsvpUiContext): RsvpUiContext {
             initialRampStartFrameIndex = chapter.initialRampStartFrameIndex,
         ),
     )
+}
+
+private const val WINDOW_PREPARE_FRAMES = 32
+
+/** Prepare ahead while playing. A scrub or rewind can cancel that request and move the window back. */
+internal suspend fun followPlaybackWindow(
+    current: RsvpFrameSet,
+    runtime: RsvpRuntimeState,
+    book: RsvpBookContext,
+    config: RsvpConfig,
+    repository: RsvpFrameRepository,
+    publish: (RsvpFrameSet?) -> Unit,
+) {
+    val frames = current.frames
+    if (frames.isEmpty()) return
+    val canGoBack = frames.first().originalTokenIndex > 0 && current.initialRampStartFrameIndex > 0
+    snapshotFlow {
+        val index = runtime.frameIndex
+        when {
+            runtime.isExiting || runtime.completed -> null
+            canGoBack && index == 0 -> frames.first().originalTokenIndex
+            current.nextWindowStart == null -> null
+            runtime.isScrubbing && index == frames.lastIndex -> frames.last().originalTokenIndex
+            index >= frames.lastIndex - WINDOW_PREPARE_FRAMES && !runtime.isScrubbing -> current.nextWindowStart
+            else -> null
+        }
+    }.collectLatest { target ->
+        if (target == null) return@collectLatest
+        val continuing = target == current.nextWindowStart
+        val replacement = runCatching {
+            repository.getSeekableFrames(
+                book.bookId,
+                book.chapterIndex,
+                config.copy(startDelayMs = 0L, rampUpFrames = 0),
+                target,
+                book.generationOptions,
+            )
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+        if (continuing) {
+            snapshotFlow { hasConsumedLoadedFrames(runtime, frames) }.first { it }
+        }
+        if (runtime.isExiting || runtime.completed) return@collectLatest
+        if (replacement == null || replacement.frames.isEmpty()) {
+            publish(null)
+            return@collectLatest
+        }
+        if (continuing) {
+            runtime.currentTokenIndex = target
+            runtime.currentResumeCursor = -1
+        } else {
+            syncRuntimePositionFromVisibleFrame(runtime, frames, book)
+            if (runtime.isScrubbing) {
+                runtime.dragStartFrameIndex += replacement.initialRampStartFrameIndex - runtime.frameIndex
+            }
+        }
+        alignRuntimeToFrameSet(runtime, replacement, book)
+        publish(replacement)
+    }
 }
