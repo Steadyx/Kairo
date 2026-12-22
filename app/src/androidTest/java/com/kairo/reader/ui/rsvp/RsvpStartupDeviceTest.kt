@@ -44,6 +44,31 @@ class RsvpStartupDeviceTest {
     val composeRule = createAndroidComposeRule<TestActivity>()
 
     @Test
+    fun largeChapterContinuesThroughSparseTextInRsvp() = checkWindowHandoff(ReadingPresentationMode.RSVP)
+
+    @Test
+    fun largeChapterContinuesThroughSparseTextInBionic() = checkWindowHandoff(ReadingPresentationMode.BIONIC)
+
+    private fun checkWindowHandoff(mode: ReadingPresentationMode) {
+        val start = 16_500
+        val last = start + 2_500
+        val tokens = List(last + 3) { index ->
+            if (index in (start + 3) until last) Token("\n", TokenType.PARAGRAPH_BREAK) else Token("reading", TokenType.WORD)
+        }
+        val fixture = RsvpDeviceFixture(
+            tokens,
+            RsvpConfig(enablePhraseChunking = false, blinkMode = BlinkMode.OFF, tempoMsPerWord = 100L),
+            startIndex = start,
+        )
+        composeRule.setContent {
+            KairoTheme { RsvpScreen(fixture.state, fixture.callbacks, fixture.dependencies, presentationMode = mode) }
+        }
+        composeRule.waitUntil(timeoutMillis = 15_000L) { fixture.finished }
+        assertEquals(listOf(start, start + 1, start + 2, last, last + 1, last + 2), fixture.consumed.map { it.originalTokenIndex })
+        assertEquals(2, fixture.loads.get())
+    }
+
+    @Test
     fun slowPreparationKeepsPreviewStillThenReadsFromSelectedWordInOrder() {
         val fixture = fixture(startDelayMs = 0L)
         val releaseFrames = showWithBlockedPreparation(fixture)

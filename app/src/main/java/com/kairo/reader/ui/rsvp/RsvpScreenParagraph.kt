@@ -15,17 +15,22 @@ internal fun resolveRsvpParagraph(tokens: List<Token>, focusIndex: Int): RsvpPar
     if (tokens.isEmpty()) return null
 
     val safeIndex = focusIndex.coerceIn(0, tokens.lastIndex)
+    // No part of a pause preview can reach farther than one window on either side.
     var startIndex = safeIndex
-    while (startIndex > 0) {
+    var words = 0
+    while (startIndex > 0 && words < PARAGRAPH_PREVIEW_WINDOW_WORDS) {
         val prevType = tokens[startIndex - 1].type
         if (prevType == TokenType.PARAGRAPH_BREAK || prevType == TokenType.PAGE_BREAK) break
+        if (prevType == TokenType.WORD) words++
         startIndex -= 1
     }
 
     var endExclusive = safeIndex
-    while (endExclusive < tokens.size) {
+    words = 0
+    while (endExclusive < tokens.size && words <= PARAGRAPH_PREVIEW_WINDOW_WORDS) {
         val type = tokens[endExclusive].type
         if (type == TokenType.PARAGRAPH_BREAK || type == TokenType.PAGE_BREAK) break
+        if (type == TokenType.WORD) words++
         endExclusive += 1
     }
 

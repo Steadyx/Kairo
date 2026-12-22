@@ -184,24 +184,28 @@ private fun resolveClauseRange(
     focusIndex: Int,
     isClauseBoundary: (Int) -> Boolean,
 ): IntRange {
+    // Once a clause is too long, finding its distant ends cannot change the nearby preview.
+    var wordCount = 1
     var start = focusIndex
-    while (start > 0 && !isClauseBoundary(start)) {
+    while (start > 0 && wordCount <= CONTEXT_MAX_CLAUSE_WORDS && !isClauseBoundary(start)) {
         val candidate = tokens[start - 1]
         if (candidate.isParagraphBoundary() || candidate.isClausePunctuation()) break
         start -= 1
-        if (candidate.type == TokenType.WORD && isClauseBoundary(start)) break
+        if (candidate.type == TokenType.WORD) wordCount++
     }
 
-    var endExclusive = (focusIndex + 1).coerceAtMost(tokens.size)
-    while (endExclusive < tokens.size) {
+    var endExclusive = focusIndex + 1
+    while (endExclusive < tokens.size && wordCount <= CONTEXT_MAX_CLAUSE_WORDS) {
         val candidate = tokens[endExclusive]
         if (candidate.isParagraphBoundary()) break
-        if (candidate.type == TokenType.WORD && isClauseBoundary(endExclusive)) break
+        if (candidate.type == TokenType.WORD) {
+            if (isClauseBoundary(endExclusive)) break
+            wordCount++
+        }
         endExclusive += 1
         if (candidate.isClausePunctuation()) break
     }
 
-    val wordCount = tokens.subList(start, endExclusive).count { it.type == TokenType.WORD }
     return if (wordCount <= CONTEXT_MAX_CLAUSE_WORDS) {
         start until endExclusive
     } else {

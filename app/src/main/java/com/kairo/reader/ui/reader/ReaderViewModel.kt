@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.kairo.reader.core.dispatchers.DispatcherProvider
 import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.Chapter
+import com.kairo.reader.core.model.LibrarySearchResult
 import com.kairo.reader.core.model.TableOfContentsTarget
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.countWords
@@ -13,6 +14,8 @@ import com.kairo.reader.core.model.nearestWordIndex
 import com.kairo.reader.core.tokenization.needsChapterWordCountRepair
 import com.kairo.reader.data.books.BookRepository
 import com.kairo.reader.data.search.codePointOffsetToUtf16Offset
+import com.kairo.reader.data.search.resolveSearchResultTokenRange
+import com.kairo.reader.data.token.MAX_CACHED_CHAPTER_TOKENS
 import com.kairo.reader.data.token.TokenRepository
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -70,8 +73,6 @@ class ReaderViewModel(
     // Pending focus index to apply after chapter loads (thread-safe for cross-coroutine access)
     private val pendingFocusIndex = AtomicReference<Int?>(null)
     private val pendingPageIndex = AtomicReference<Int?>(null)
-    private val pendingCharacterOffset = AtomicReference<Int?>(null)
-    private val pendingSearchCodePointOffset = AtomicReference<Int?>(null)
     private val wordsPerPageTarget = AtomicReference(DEFAULT_WORDS_PER_PAGE)
 
     /**
@@ -89,6 +90,8 @@ class ReaderViewModel(
         chapterLoadSequence.incrementAndGet()
         _uiState.update {
             it.copy(
+                chapterData = null,
+                searchMatch = null,
                 bookWordCounts = session.initialWordCounts,
                 bookTotalWords = session.initialWordCounts.sum(),
                 isLinearChapter = book.chapters.getOrNull(initialChapterIndex)?.isLinear != false,
@@ -122,8 +125,9 @@ class ReaderViewModel(
         book.chapters.forEachIndexed { position, chapter ->
             if (chapter.isLinear && needsChapterWordCountRepair(chapter, book.languageTag)) {
                 yield()
-                uiState.first { !it.isLoading }
-                val count = session.cache[position]?.totalWords ?: runCatchingPreservingCancellation {
+                val active = uiState.first { !it.isLoading }
+                val loaded = active.takeIf { it.chapterIndex == position }?.chapterData ?: session.cache[position]
+                val count = loaded?.totalWords ?: runCatchingPreservingCancellation {
                     countWords(tokenRepository.getTokens(book.id, chapter.index))
                 }.getOrNull()
                 if (count != null) repaired[position] = count
@@ -142,6 +146,7 @@ class ReaderViewModel(
         initialPageIndex: Int? = null,
         initialCharacterOffset: Int? = null,
         initialSearchCodePointOffset: Int? = null,
+        searchResult: LibrarySearchResult? = null,
     ) {
         val session = activeSession.get() ?: return
         val targetChapter = session.book.chapters.getOrNull(chapterIndex) ?: return
@@ -168,6 +173,7 @@ class ReaderViewModel(
             initialPageIndex = initialPageIndex,
             initialCharacterOffset = initialCharacterOffset,
             initialSearchCodePointOffset = initialSearchCodePointOffset,
+            searchResult = searchResult,
         )
     }
 
@@ -178,6 +184,7 @@ class ReaderViewModel(
         initialPageIndex: Int? = null,
         initialCharacterOffset: Int? = null,
         initialSearchCodePointOffset: Int? = null,
+        searchResult: LibrarySearchResult? = null,
     ) {
         if (activeSession.get() !== session) return
         val book = session.book
@@ -185,120 +192,86 @@ class ReaderViewModel(
         if (chapterIndex !in book.chapters.indices) return
         val requestId = chapterLoadSequence.incrementAndGet()
 
-        pendingCharacterOffset.set(initialCharacterOffset)
-        pendingSearchCodePointOffset.set(initialSearchCodePointOffset)
-        val hasCharacterOffset = initialCharacterOffset != null || initialSearchCodePointOffset != null
-        pendingFocusIndex.set(initialFocusIndex.takeUnless { hasCharacterOffset })
+        val hasOffset = initialCharacterOffset != null ||
+            initialSearchCodePointOffset != null ||
+            searchResult?.matchStartCodePointOffset != null
+        pendingFocusIndex.set((searchResult?.tokenIndex ?: initialFocusIndex).takeUnless { hasOffset })
         pendingPageIndex.set(
             when {
-                hasCharacterOffset -> null
+                hasOffset -> null
                 initialPageIndex != null -> initialPageIndex
                 initialFocusIndex == Int.MAX_VALUE -> Int.MAX_VALUE
                 else -> null
             },
         )
 
-        // Check cache first - instant load if available
-        val cached = session.cache[chapterIndex]
-        if (cached != null) {
-            if (!isActiveSessionRequest(session, requestId)) return
-            // Use pending focus if set, otherwise use first word
-            val pageIdx = pendingPageIndex.getAndSet(null)
-            val focusIdx =
-                consumePendingUtf16Offset(cached.plainText)?.let { characterOffset ->
-                    ReaderTextPositionResolver.resolveTokenIndex(
-                        plainText = cached.plainText,
-                        tokens = cached.tokens,
-                        characterOffset = characterOffset,
-                    )
-                }
-                    ?: pendingFocusIndex.getAndSet(null)?.let { cached.tokens.nearestWordIndex(it) }
-                    ?: cached.firstWordIndex.coerceAtLeast(0)
+        val cached = uiState.value.takeIf { it.chapterIndex == chapterIndex }?.chapterData ?: session.cache[chapterIndex]
+        if (cached == null) {
+            _uiState.update {
+                it.copy(isLoading = true, chapterIndex = chapterIndex, chapterData = null, chapterLoadError = null)
+            }
+        }
 
+        viewModelScope.launch {
+            val processed = runCatchingPreservingCancellation {
+                if (cached != null) return@runCatchingPreservingCancellation cached
+                val chapter = withContext(dispatcherProvider.io) { bookRepository.getChapter(book.id, chapterIndex) }
+                val tokens = tokenRepository.getTokens(book.id, chapterIndex, chapter)
+                processChapter(book, chapter, tokens)
+            }
+            if (!isActiveSessionRequest(session, requestId)) return@launch
+            val result = processed.getOrNull()
+            val match = if (result == null || searchResult == null) null else result.resolveMatch(searchResult)
+            val target = if (match?.result?.matchStartCodePointOffset != null) {
+                match.tokenRange.first
+            } else {
+                result?.resolveOffset(initialCharacterOffset, initialSearchCodePointOffset)
+            }
+            if (!isActiveSessionRequest(session, requestId)) return@launch
+
+            val pendingFocus = pendingFocusIndex.getAndSet(null)
+            val page = pendingPageIndex.getAndSet(null)
+            val focus = if (result == null) {
+                0
+            } else {
+                session.cache[chapterIndex] = result
+                target ?: pendingFocus?.let { result.tokens.nearestWordIndex(it) } ?: result.firstWordIndex.coerceAtLeast(0)
+            }
+            val error = processed.exceptionOrNull()?.let { it.message?.takeIf(String::isNotBlank) ?: DEFAULT_CHAPTER_LOAD_ERROR }
             _uiState.update {
                 it.copy(
                     isLoading = false,
                     chapterIndex = chapterIndex,
-                    chapterData = cached,
-                    chapterLoadError = null,
-                    focusIndex = focusIdx,
-                    pageIndexOverride = pageIdx,
+                    chapterData = result,
+                    searchMatch = match ?: it.searchMatch,
+                    navigationId = requestId,
+                    chapterLoadError = error,
+                    focusIndex = focus,
+                    pageIndexOverride = page.takeIf { result != null },
                 )
             }
-            // Preload adjacent chapters in background
+            refreshPagination(session)
             preloadAdjacentChapters(session, chapterIndex)
-            repairWordCountsAfterLoad(session)
-        } else {
-            // Not cached - show loading state immediately (UI stays responsive)
-            _uiState.update {
-                it.copy(
-                    isLoading = true,
-                    chapterIndex = chapterIndex,
-                    chapterData = null, // Clear old data while loading
-                    chapterLoadError = null,
-                )
-            }
+            if (processed.isSuccess) repairWordCountsAfterLoad(session)
+        }
+    }
 
-            viewModelScope.launch {
-                val processed =
-                    runCatchingPreservingCancellation {
-                        val chapter =
-                            withContext(dispatcherProvider.io) {
-                                bookRepository.getChapter(book.id, chapterIndex)
-                            }
-                        val tokens = tokenRepository.getTokens(book.id, chapterIndex, chapter)
-                        processChapter(chapter, tokens)
-                    }
-                val result = processed.getOrNull()
-                val errorMessage =
-                    processed.exceptionOrNull()?.message
-                        ?.takeIf { it.isNotBlank() }
-                        ?: if (processed.isFailure) DEFAULT_CHAPTER_LOAD_ERROR else null
+    private suspend fun ChapterData.resolveMatch(result: LibrarySearchResult): ReaderSearchMatch {
+        if (result.matchStartCodePointOffset == null) return ReaderSearchMatch(result, result.tokenRange)
+        return withContext(tokenizationDispatcher) {
+            ReaderSearchMatch(result, resolveSearchResultTokenRange(result, plainText, tokens))
+        }
+    }
 
-                if (!isActiveSessionRequest(session, requestId)) {
-                    return@launch
-                }
-
-                // Cache the result
-                result?.let {
-                    session.cache[chapterIndex] = it
-                }
-
-                // Use pending focus if set, otherwise use first word
-                val focusIdx =
-                    if (result != null) {
-                        consumePendingUtf16Offset(result.plainText)?.let { characterOffset ->
-                            ReaderTextPositionResolver.resolveTokenIndex(
-                                plainText = result.plainText,
-                                tokens = result.tokens,
-                                characterOffset = characterOffset,
-                            )
-                        }
-                            ?: pendingFocusIndex.getAndSet(null)?.let { result.tokens.nearestWordIndex(it) }
-                            ?: result.firstWordIndex.coerceAtLeast(0)
-                    } else {
-                        pendingFocusIndex.set(null)
-                        pendingPageIndex.set(null)
-                        pendingCharacterOffset.set(null)
-                        pendingSearchCodePointOffset.set(null)
-                        0
-                    }
-                val pageIdx = if (result != null) pendingPageIndex.getAndSet(null) else null
-
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        chapterData = result,
-                        chapterLoadError = errorMessage,
-                        focusIndex = focusIdx,
-                        pageIndexOverride = pageIdx,
-                    )
-                }
-
-                // Preload adjacent chapters after current one loads
-                preloadAdjacentChapters(session, chapterIndex)
-                if (processed.isSuccess) repairWordCountsAfterLoad(session)
-            }
+    private suspend fun ChapterData.resolveOffset(characterOffset: Int?, searchCodePointOffset: Int?): Int? {
+        if (searchCodePointOffset == null) {
+            if (characterOffset == null) return null
+            contentsPositions[characterOffset]?.let { return it }
+        }
+        // An uncached search hit can require scanning a whole novel, even when it is already open.
+        return withContext(tokenizationDispatcher) {
+            val offset = searchCodePointOffset?.let { codePointOffsetToUtf16Offset(plainText, it) }
+            offset?.let(::tokenIndexAt) ?: characterOffset?.let(::tokenIndexAt)
         }
     }
 
@@ -316,25 +289,18 @@ class ReaderViewModel(
         )
     }
 
-    private fun consumePendingUtf16Offset(plainText: String): Int? {
-        val searchCodePointOffset = pendingSearchCodePointOffset.getAndSet(null)
-        val characterOffset = pendingCharacterOffset.getAndSet(null)
-        return searchCodePointOffset?.let { offset ->
-            codePointOffsetToUtf16Offset(plainText, offset)
-        } ?: characterOffset
-    }
-
     /**
      * Process a chapter on a background thread.
      * Returns null if chapter is empty.
      */
     private suspend fun processChapter(
+        book: Book,
         chapter: Chapter,
         tokens: List<Token>,
     ): ChapterData? {
         val chapterData =
             withContext(tokenizationDispatcher) {
-                chapterProcessor.process(chapter, tokens, wordsPerPageTarget.get())
+                chapterProcessor.process(chapter, tokens, wordsPerPageTarget.get(), book.tableOfContents)
             } ?: return null
 
         return resolveMissingImageBounds(chapterData)
@@ -385,6 +351,9 @@ class ReaderViewModel(
     ) {
         val book = session.book
 
+        if ((uiState.value.chapterData?.tokens?.size ?: 0) > MAX_CACHED_CHAPTER_TOKENS) return
+        if (book.chapters[currentIndex].wordCount > MAX_CACHED_CHAPTER_TOKENS) return
+        if ((book.chapters.getOrNull(currentIndex + 1)?.wordCount ?: 0) > MAX_CACHED_CHAPTER_TOKENS) return
         viewModelScope.launch(tokenizationDispatcher) {
             listOf(currentIndex + 1)
                 .filter { it in book.chapters.indices }
@@ -399,16 +368,15 @@ class ReaderViewModel(
                                     bookRepository.getChapter(book.id, index)
                                 }
                             val tokens = tokenRepository.getTokens(book.id, index, chapter)
-                            processChapter(chapter, tokens)
+                            if (tokens.size > MAX_CACHED_CHAPTER_TOKENS) return@runCatchingPreservingCancellation null
+                            processChapter(book, chapter, tokens)
                         }.getOrNull() ?: return@forEach
                     session.cache[index] = data
                 }
         }
     }
 
-    fun setFocusIndex(index: Int) {
-        _uiState.update { it.copy(focusIndex = index, pageIndexOverride = null) }
-    }
+    fun setFocusIndex(index: Int) = setPageIndex(null, index)
 
     fun applyFocusIndex(index: Int) {
         val uiState = _uiState.value
@@ -420,13 +388,16 @@ class ReaderViewModel(
     }
 
     fun setPageIndex(
-        pageIndex: Int,
+        pageIndex: Int?,
         focusIndex: Int,
     ) {
         val uiState = _uiState.value
         if (uiState.isLoading || uiState.chapterData == null) {
             pendingFocusIndex.set(focusIndex)
             pendingPageIndex.set(pageIndex)
+        } else {
+            // Taps and page turns supersede a search still resolving in the open chapter.
+            chapterLoadSequence.incrementAndGet()
         }
         _uiState.update {
             it.copy(
@@ -445,13 +416,28 @@ class ReaderViewModel(
         if (abs(resolvedWordsPerPage - previousWordsPerPage) < PAGINATION_WORDS_MIN_DELTA) return
         wordsPerPageTarget.set(resolvedWordsPerPage)
 
-        val session = activeSession.get() ?: return
-        session.cache.transformAll { chapterProcessor.repage(it, resolvedWordsPerPage) }
-        if (activeSession.get() !== session) return
+        activeSession.get()?.let(::refreshPagination)
+    }
 
-        _uiState.update { state ->
-            val chapterData = state.chapterData ?: return@update state
-            state.copy(chapterData = chapterProcessor.repage(chapterData, resolvedWordsPerPage))
+    // Reflow only the visible chapter. Cached chapters pick up the latest viewport on entry.
+    private fun refreshPagination(session: ReaderBookSession) {
+        val current = uiState.value
+        val data = current.chapterData ?: return
+        val target = wordsPerPageTarget.get()
+        if (data.pages.isEmpty() || data.wordsPerPage == target) return
+        viewModelScope.launch {
+            val updated = withContext(tokenizationDispatcher) {
+                if (wordsPerPageTarget.get() != target || uiState.value.chapterData !== data) return@withContext null
+                chapterProcessor.repage(data, target)
+            } ?: return@launch
+            if (activeSession.get() !== session ||
+                wordsPerPageTarget.get() != target ||
+                uiState.value.chapterData !== data
+            ) {
+                return@launch
+            }
+            session.cache[current.chapterIndex] = updated
+            _uiState.update { it.copy(chapterData = updated, pageIndexOverride = null) }
         }
     }
 

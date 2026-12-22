@@ -36,7 +36,8 @@ internal fun RsvpPositionSaveEffect(context: RsvpUiContext) {
         frames,
     ) {
         if (runtime.completed || runtime.isExiting) return@LaunchedEffect
-        if (!shouldSyncPositionFromFrameState(context.frameState)) return@LaunchedEffect
+        if (context.frameState.nextWindowStart != null && hasConsumedLoadedFrames(runtime, frames)) return@LaunchedEffect
+        if (runtime.pendingWindowTarget != null || !shouldSyncPositionFromFrameState(context.frameState)) return@LaunchedEffect
         syncRuntimePositionFromVisibleFrame(runtime, frames, book)
         val now = SystemClock.elapsedRealtime()
         val shouldSave =
@@ -193,7 +194,7 @@ internal fun RsvpPlaybackLoopEffect(
 
     LaunchedEffect(enabled, runtime.isPlaying, runtime.frameIndex, runtime.completed, runtime.replayRequest, frames) {
         if (!enabled) return@LaunchedEffect
-        if (!runtime.isPlaying || runtime.completed) return@LaunchedEffect
+        if (!runtime.isPlaying || runtime.completed || runtime.pendingWindowTarget != null) return@LaunchedEffect
         if (hasConsumedLoadedFrames(runtime, frames)) return@LaunchedEffect
         if (runtime.frameIndex >= frames.size) return@LaunchedEffect
         val frame = frames[runtime.frameIndex]
@@ -284,7 +285,8 @@ internal fun shouldCompleteAtLoadedFrameBoundary(context: RsvpUiContext): Boolea
     context.frameState.frames.isNotEmpty() &&
         context.runtime.frameIndex >= context.frameState.frames.lastIndex &&
         !context.frameState.isLoading &&
-        context.frameState.isComplete
+        context.frameState.isComplete &&
+        context.frameState.nextWindowStart == null
 
 internal fun effectivePlaybackTempoMs(
     baseTempoMs: Long,

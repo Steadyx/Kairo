@@ -11,6 +11,13 @@ import org.junit.Test
 
 class BionicReadingTextTest {
     @Test
+    fun windowEndsAtTheVisibleWordBeforeADistantContinuation() {
+        val tokens = List(20_001) { if (it == 0 || it == 20_000) word("word") else Token("\n", TokenType.PARAGRAPH_BREAK) }
+        val chunks = buildBionicTextChunks(listOf(frame(0, 20_000)), tokens, targetWordCount = 2)
+        assertEquals(listOf(BionicTextChunk(0, 1, 0, 1)), chunks)
+    }
+
+    @Test
     fun buildBionicTextChunks_endsChunksOnRsvpFrameBoundaries() {
         val tokens = (0 until 4).map { index -> word("word$index") }
         val frames = tokens.indices.map { index -> frame(index, index + 1) }
@@ -24,6 +31,14 @@ class BionicReadingTextTest {
             ),
             chunks,
         )
+    }
+
+    @Test
+    fun windowMeasuresOnlyVisibleTokensAndKeepsChapterCoordinates() {
+        val tokens = List(20_000) { word("word") }
+        val frames = (18_000 until 18_004).map { frame(it, it + 1) }
+        val chunks = buildBionicTextChunks(frames, tokens, targetWordCount = 2)
+        assertEquals(listOf(BionicTextChunk(0, 2, 18_000, 18_002), BionicTextChunk(2, 4, 18_002, 18_004)), chunks)
     }
 
     @Test

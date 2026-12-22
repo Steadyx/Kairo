@@ -22,6 +22,7 @@ internal fun buildReaderParagraphVisualContent(
     val primary = focusStyle.color
     val tertiary = linkStyle.color
     val inlineHighlights = mutableListOf<ReaderInlineHighlightRange>()
+    var focusOffset: Int? = null
     val text = buildAnnotatedString {
         paragraph.tokens.forEachIndexed { localIndex, token ->
             if (token.type == TokenType.PARAGRAPH_BREAK ||
@@ -79,7 +80,10 @@ internal fun buildReaderParagraphVisualContent(
                     )
                 }
 
-            if (localIndex == localFocusIndex) addStyle(focusStyle, start, end)
+            if (localIndex == localFocusIndex && start < end) {
+                focusOffset = start
+                addStyle(focusStyle, start, end)
+            }
             if (state.searchMatchRange?.contains(globalIndex) == true) {
                 overlays?.add(tertiary.copy(alpha = SEARCH_HIGHLIGHT_ALPHA))
                 inlineHighlights.addOrExtendInlineHighlight(
@@ -103,7 +107,7 @@ internal fun buildReaderParagraphVisualContent(
         }
         addStyle(paragraphIndent, start = 0, end = length)
     }
-    return ReaderParagraphVisualContent(text, inlineHighlights)
+    return ReaderParagraphVisualContent(text, inlineHighlights, focusOffset)
 }
 
 private const val SAVED_HIGHLIGHT_ALPHA = 0.18f

@@ -23,32 +23,54 @@ internal fun buildSeekableFrameSet(
     if (base.frames.isEmpty() || tokens.isEmpty()) return base
     val start = tokens.nearestWordIndex(startIndex.coerceIn(tokens.indices))
     val index = base.frameIndexMap.alignFrameIndex(start, frameCount = base.frames.size)
-    val boundary = base.frames[index]
     val normalized = config.normalizedForPlayback()
-    val split = boundary.originalTokenIndex < start && boundary.displayOriginalEndExclusive > start
-    if (!split) return base.withSeekEffects(normalized, start, index)
+    val split = base.frames.readingUnitAcross(start)
+    if (split < 0) return base.withSeekEffects(normalized, start, index)
 
     val frames = base.frames.toMutableList()
-    // Only rebuild the two sides of this one unit. Re-generating the whole remaining chapter
-    // would make rotation/settings changes expensive when starting inside a grouped phrase.
-    val splitConfig = normalized.withoutPlaybackEffects()
-    val before = engine.generateFrames(
+    engine.splitReadingUnit(frames, split, tokens, start, normalized.withoutPlaybackEffects(), options)
+    val startFrameIndex = frames.indexOfFirst { it.originalTokenIndex >= start }.coerceAtLeast(0)
+    applyPlaybackEffects(frames, normalized, startFrameIndex = startFrameIndex)
+    return seekableFrameSetWithNewIndex(frames, normalized, start)
+}
+
+// A fragment may share a frame with either neighbor, so its resume index alone is ambiguous.
+internal fun List<RsvpFrame>.readingUnitAcross(start: Int): Int =
+    binarySearch { frame ->
+        when {
+            frame.originalTokenIndex >= start -> 1
+            frame.displayOriginalEndExclusive <= start -> -1
+            else -> 0
+        }
+    }
+
+internal fun RsvpEngine.splitReadingUnit(
+    frames: MutableList<RsvpFrame>,
+    index: Int,
+    tokens: List<Token>,
+    start: Int,
+    splitConfig: RsvpConfig,
+    options: RsvpGenerationOptions,
+) {
+    // Rebuild only the intersected unit, including any word fragments shared with its neighbors.
+    var first = index
+    var last = index
+    while (first > 0 && frames[first - 1].displayOriginalEndExclusive > frames[first].originalTokenIndex) first--
+    while (last < frames.lastIndex && frames[last].displayOriginalEndExclusive > frames[last + 1].originalTokenIndex) last++
+    val before = generateFrames(
         tokens.subList(0, start),
-        boundary.originalTokenIndex,
+        frames[first].originalTokenIndex,
         splitConfig,
         options,
     )
-    val after = engine.generateFrames(
-        tokens.subList(0, boundary.nextOriginalTokenIndex.coerceAtMost(tokens.size)),
+    val after = generateFrames(
+        tokens.subList(0, frames[last].nextOriginalTokenIndex.coerceAtMost(tokens.size)),
         start,
         splitConfig,
         options,
     )
-    frames.removeAt(index)
-    frames.addAll(index, before + after)
-    val startFrameIndex = frames.indexOfFirst { it.originalTokenIndex >= start }.coerceAtLeast(0)
-    applyPlaybackEffects(frames, normalized, startFrameIndex = startFrameIndex)
-    return seekableFrameSetWithNewIndex(frames, normalized, start)
+    frames.subList(first, last + 1).clear()
+    frames.addAll(first, before + after)
 }
 
 private fun RsvpFrameSet.withSeekEffects(config: RsvpConfig, start: Int, alignedIndex: Int): RsvpFrameSet {

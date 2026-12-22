@@ -18,7 +18,6 @@ import com.kairo.reader.core.rsvp.engine.SKIPPABLE_BOUNDARY_PUNCTUATION
 import com.kairo.reader.core.rsvp.text.boundaryBeforeForPunctuation
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.max
 import kotlin.math.min
 
 internal data class BionicTextChunk(
@@ -38,7 +37,7 @@ private data class BionicChunkSplit(
 
 private data class BionicMeasuredSplit(val split: BionicChunkSplit, val wordCount: Int, val characterCount: Int,)
 
-private data class BionicTokenMetrics(val wordPrefix: IntArray, val characterPrefix: IntArray,)
+private data class BionicTokenMetrics(val wordPrefix: IntArray, val characterPrefix: IntArray, val offset: Int,)
 
 private data class BionicChunkSelectionContext(
     val metrics: BionicTokenMetrics,
@@ -62,11 +61,12 @@ internal fun buildBionicTextChunks(
     val visualCharacterMaximum = maximumCharacterCount.coerceAtLeast(1)
     val splits = buildBionicChunkSplits(frames, tokens)
     if (splits.isEmpty()) return emptyList()
-    val tokenMetrics = buildBionicTokenMetrics(tokens)
+    var chunkStartToken = frames.first().safeDisplayStart(tokens.size)
+    val end = splits.last().endTokenIndexExclusive.coerceAtLeast(chunkStartToken)
+    val tokenMetrics = buildBionicTokenMetrics(tokens.subList(chunkStartToken, end), chunkStartToken)
 
     val chunks = mutableListOf<BionicTextChunk>()
     var chunkStartFrame = 0
-    var chunkStartToken = frames.first().safeDisplayStart(tokens.size)
     var splitCursor = 0
 
     while (chunkStartFrame < frames.size) {
@@ -116,7 +116,7 @@ internal fun buildBionicTextChunks(
     return chunks
 }
 
-private fun buildBionicTokenMetrics(tokens: List<Token>): BionicTokenMetrics {
+private fun buildBionicTokenMetrics(tokens: List<Token>, offset: Int): BionicTokenMetrics {
     val wordPrefix = IntArray(tokens.size + 1)
     val characterPrefix = IntArray(tokens.size + 1)
     tokens.forEachIndexed { index, token ->
@@ -134,7 +134,7 @@ private fun buildBionicTokenMetrics(tokens: List<Token>): BionicTokenMetrics {
             spacingWeight +
             breakWeight
     }
-    return BionicTokenMetrics(wordPrefix = wordPrefix, characterPrefix = characterPrefix)
+    return BionicTokenMetrics(wordPrefix = wordPrefix, characterPrefix = characterPrefix, offset = offset)
 }
 
 private fun buildBionicChunkSplits(
@@ -147,16 +147,15 @@ private fun buildBionicChunkSplits(
         val nextFrameIndex = frameIndex + 1
         val nextFrame = frames.getOrNull(nextFrameIndex)
         if (nextFrame == null) {
-            val endToken =
-                max(frame.safeConsumedEnd(tokens.size), frame.safeDisplayEnd(tokens.size))
-                    .coerceIn(0, tokens.size)
+            // The continuation can be thousands of structural tokens beyond the last visible word.
+            val endToken = frame.safeDisplayEnd(tokens.size)
             splits +=
                 BionicChunkSplit(
                     endFrameIndexExclusive = frames.size,
                     endTokenIndexExclusive = endToken,
                     nextStartFrameIndex = frames.size,
                     nextStartTokenIndex = tokens.size,
-                    boundary = bionicBoundaryBefore(tokens, endToken),
+                    boundary = bionicBoundaryBefore(tokens, maxOf(endToken, frame.nextOriginalTokenIndex)),
                 )
             return@forEachIndexed
         }
@@ -215,11 +214,11 @@ private fun chooseBionicChunkSplit(
     val semanticHardMaximum = ceil(targetWordCount * 1.35f).toInt().coerceAtLeast(targetWordCount)
     val hardMaximum = min(semanticHardMaximum, maximumWordCount.coerceAtLeast(targetWordCount))
     val candidates = mutableListOf<BionicMeasuredSplit>()
-    val safeStartToken = context.startTokenIndex.coerceIn(0, wordPrefix.lastIndex)
+    val safeStartToken = (context.startTokenIndex - context.metrics.offset).coerceIn(0, wordPrefix.lastIndex)
 
     for (splitIndex in startSplitIndex until splits.size) {
         val split = splits[splitIndex]
-        val safeEndToken = split.endTokenIndexExclusive.coerceIn(safeStartToken, wordPrefix.lastIndex)
+        val safeEndToken = (split.endTokenIndexExclusive - context.metrics.offset).coerceIn(safeStartToken, wordPrefix.lastIndex)
         val wordCount = wordPrefix[safeEndToken] - wordPrefix[safeStartToken]
         val characterCount = characterPrefix[safeEndToken] - characterPrefix[safeStartToken]
         candidates +=
@@ -325,9 +324,6 @@ private fun List<Token>.findPreviousWord(beforeIndex: Int): Token? {
 
 private fun RsvpFrame.safeDisplayStart(tokenCount: Int): Int =
     displayOriginalStartIndex.coerceIn(0, (tokenCount - 1).coerceAtLeast(0))
-
-private fun RsvpFrame.safeConsumedEnd(tokenCount: Int): Int =
-    max(displayOriginalEndExclusive, nextOriginalTokenIndex).coerceIn(0, tokenCount)
 
 private fun RsvpFrame.safeDisplayEnd(tokenCount: Int): Int =
     displayOriginalEndExclusive.coerceIn(0, tokenCount)

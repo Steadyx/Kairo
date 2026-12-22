@@ -11,6 +11,31 @@ import org.junit.Test
 
 class RsvpContextAssistTest {
     @Test
+    fun unpunctuatedChaptersOnlyInspectTheWordsNeededToChooseAContextWindow() {
+        val token = word("light")
+        for (focus in listOf(0, 100_000, 199_999)) {
+            val tokens = object : AbstractList<Token>() {
+                override val size = 200_000
+                override fun get(index: Int): Token {
+                    check(index in (focus - CONTEXT_MAX_CLAUSE_WORDS)..(focus + CONTEXT_MAX_CLAUSE_WORDS))
+                    return token
+                }
+            }
+            val window = requireNotNull(resolveRsvpContextWindow(tokens, focus, focus + 1, RsvpContextAssistMode.FULL_CLAUSE))
+            assertEquals((focus - CONTEXT_LONG_CLAUSE_PREVIOUS_WORDS).coerceAtLeast(0), window.startIndex)
+            assertEquals((focus + 1 + CONTEXT_LONG_CLAUSE_UPCOMING_WORDS).coerceAtMost(tokens.size), window.endExclusive)
+        }
+    }
+
+    @Test
+    fun exactLengthClauseKeepsEveryWordAndItsTrailingPunctuation() {
+        val tokens = List(CONTEXT_MAX_CLAUSE_WORDS) { word("light") } + punctuation(".")
+        val window = requireNotNull(resolveRsvpContextWindow(tokens, 1, 2, RsvpContextAssistMode.FULL_CLAUSE))
+        assertEquals(0, window.startIndex)
+        assertEquals(tokens.size, window.endExclusive)
+    }
+
+    @Test
     fun guideBandHeightReservesSymmetricSpaceAroundFocusText() {
         val textHeight = 45.dp
 

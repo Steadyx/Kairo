@@ -13,6 +13,7 @@ import com.kairo.reader.core.rsvp.engine.applyPlaybackEffects
 import com.kairo.reader.core.rsvp.engine.frameTimingKey
 import com.kairo.reader.core.rsvp.engine.normalizedForPlayback
 import com.kairo.reader.core.rsvp.segmentation.RsvpSegmentationWeightsV2
+import com.kairo.reader.data.token.MAX_CACHED_CHAPTER_TOKENS
 import com.kairo.reader.data.token.TokenRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -59,6 +60,8 @@ class RsvpFrameRepositoryImpl(
     private val cacheLock = Any()
     private val inFlight = mutableMapOf<CacheKey, Deferred<RsvpFrameSet>>()
     private val bookGenerations = mutableMapOf<String, Long>()
+    private var globalGeneration = 0L
+    private var generationCounter = 0L
     private val engineDispatcher = dispatcherProvider.default.limitedParallelism(1)
     private val previewDispatcher = dispatcherProvider.default
     private val scope = CoroutineScope(SupervisorJob() + dispatcherProvider.default)
@@ -80,8 +83,11 @@ class RsvpFrameRepositoryImpl(
             options,
             currentGeneration(bookId),
         )
-        val base = ensureFramesAsync(key, bookId, chapterIndex, baseConfig, 0, options).await()
         val tokens = tokenRepository.getTokens(bookId, chapterIndex)
+        if (tokens.size > MAX_CACHED_CHAPTER_TOKENS) {
+            return withContext(engineDispatcher) { engine.playbackWindow(tokens, startIndex, config, options) }
+        }
+        val base = ensureFramesAsync(key, tokens, baseConfig).await()
         // Copying, optional boundary splitting, playback effects and indexing stay off the UI thread.
         return withContext(engineDispatcher) {
             buildSeekableFrameSet(tokens, base, config, startIndex, engine, options)
@@ -123,17 +129,22 @@ class RsvpFrameRepositoryImpl(
                 options,
                 generation,
             )
-        val baseFrameSet =
-            ensureFramesAsync(
-                key = baseKey,
-                bookId = bookId,
-                chapterIndex = chapterIndex,
-                config = baseConfig,
-                startIndex = chapterStartIndex,
-                options = options,
-            ).await()
-        val playbackFrameSet = baseFrameSet.asPlaybackFrameSet(safeStartIndex, config)
-        if (!playbackFrameSet.startsBefore(safeStartIndex)) return playbackFrameSet
+        val tokens = tokenRepository.getTokens(bookId, chapterIndex)
+        if (tokens.size > MAX_CACHED_CHAPTER_TOKENS) {
+            return withContext(engineDispatcher) {
+                val window = engine.playbackWindow(tokens, safeStartIndex, config, options)
+                RsvpFrameSet(
+                    frames = window.frames.drop(window.initialRampStartFrameIndex),
+                    baseTempoMs = window.baseTempoMs,
+                    nextWindowStart = window.nextWindowStart,
+                )
+            }
+        }
+        val baseFrameSet = ensureFramesAsync(baseKey, tokens, baseConfig).await()
+        if (baseFrameSet.frames.readingUnitAcross(safeStartIndex) < 0) {
+            val playback = baseFrameSet.asPlaybackFrameSet(safeStartIndex, config)
+            if (!playback.startsBefore(safeStartIndex)) return playback
+        }
 
         val exactKey =
             CacheKey(
@@ -145,14 +156,7 @@ class RsvpFrameRepositoryImpl(
                 options,
                 generation,
             )
-        return ensureFramesAsync(
-            exactKey,
-            bookId,
-            chapterIndex,
-            config,
-            safeStartIndex,
-            options,
-        ).await()
+        return ensureFramesAsync(exactKey, tokens, config).await()
     }
 
     override fun prefetchFrames(
@@ -194,14 +198,8 @@ class RsvpFrameRepositoryImpl(
             val cached = synchronized(cacheLock) { cache.containsKey(key) }
             if (cached) return@launch
             runCatching {
-                ensureFramesAsync(
-                    key,
-                    bookId,
-                    chapterIndex,
-                    baseConfig,
-                    chapterStartIndex,
-                    options,
-                )
+                val tokens = tokenRepository.getTokens(bookId, chapterIndex)
+                if (tokens.size <= MAX_CACHED_CHAPTER_TOKENS) ensureFramesAsync(key, tokens, baseConfig)
             }.fold(onSuccess = {}, onFailure = {})
         }
     }
@@ -241,66 +239,59 @@ class RsvpFrameRepositoryImpl(
             visibleEndExclusive = visibleEndExclusive,
             requiredWordCount = previewLookaheadWordCount(config),
         )
-        // All previews keep source context and scorer lookahead, including unknown languages.
-        val previewTokens = tokens.subList(0, endExclusive)
+        val offset = if (tokens.size > MAX_CACHED_CHAPTER_TOKENS) (safeStartIndex - WINDOW_HISTORY).coerceAtLeast(0) else 0
+        val previewTokens = tokens.subList(offset, endExclusive)
         val frames = withContext(previewDispatcher) {
-            val generated = engine.generateFrames(previewTokens, safeStartIndex, config, options)
-            val visible = generated.filter { it.displayOriginalEndExclusive <= visibleEndExclusive }
+            val generated = engine.generateFrames(previewTokens, safeStartIndex - offset, config, options)
+            val visible = generated.filter { it.displayOriginalEndExclusive <= visibleEndExclusive - offset }
             if (visible.isNotEmpty() || generated.isEmpty()) {
                 visible
             } else {
                 // A tiny preview can bisect even a single expression such as 9:30.
                 engine.generateFrames(
-                    tokens.subList(0, visibleEndExclusive),
-                    safeStartIndex,
+                    tokens.subList(offset, visibleEndExclusive),
+                    safeStartIndex - offset,
                     config.copy(enablePhraseChunking = false),
                     options,
-                ).filter { it.displayOriginalEndExclusive <= visibleEndExclusive }
+                ).filter { it.displayOriginalEndExclusive <= visibleEndExclusive - offset }
             }
-        }.map { it.asPreviewFrame(visibleEndExclusive) }
+        }.map { it.inChapter(offset).asPreviewFrame(visibleEndExclusive) }
         return RsvpFrameSet(frames = frames, baseTempoMs = config.tempoMsPerWord)
     }
 
     private fun ensureFramesAsync(
         key: CacheKey,
-        bookId: BookId,
-        chapterIndex: Int,
+        tokens: List<Token>,
         config: RsvpConfig,
-        startIndex: Int,
-        options: RsvpGenerationOptions,
     ): Deferred<RsvpFrameSet> =
         synchronized(cacheLock) {
             cache[key]?.let { cached -> CompletableDeferred(cached) }
                 ?: inFlight[key]?.takeIf { it.isActive }
                 ?: scope.async {
-                    buildFrameSet(key, bookId, chapterIndex, config, startIndex, options)
+                    buildFrameSet(key, tokens, config)
                 }.also { inFlight[key] = it }
         }
 
     private suspend fun buildFrameSet(
         key: CacheKey,
-        bookId: BookId,
-        chapterIndex: Int,
+        tokens: List<Token>,
         config: RsvpConfig,
-        startIndex: Int,
-        options: RsvpGenerationOptions,
     ): RsvpFrameSet {
         return try {
-            val tokens = tokenRepository.getTokens(bookId, chapterIndex)
             val frames =
                 withContext(engineDispatcher) {
                     engine.generateFrames(
                         tokens = tokens,
-                        startIndex = startIndex,
+                        startIndex = key.startIndex,
                         config = config,
-                        options = options,
+                        options = key.options,
                     )
                 }
             val frameSet = RsvpFrameSet(frames = frames, baseTempoMs = config.tempoMsPerWord)
             synchronized(cacheLock) {
                 // Exact phrase starts are transient: retain only one chapter backing set.
                 if (key.mode == CacheMode.CHAPTER_BASE &&
-                    generationOfLocked(bookId.value) == key.generation
+                    generationOfLocked(key.bookId) == key.generation
                 ) {
                     cache[key] = frameSet
                 }
@@ -338,15 +329,8 @@ class RsvpFrameRepositoryImpl(
     override fun clearCache() {
         val deferredToCancel =
             synchronized(cacheLock) {
-                val affectedBookIds =
-                    buildSet {
-                        addAll(bookGenerations.keys)
-                        addAll(cache.keys.map { key -> key.bookId })
-                        addAll(inFlight.keys.map { key -> key.bookId })
-                    }
-                affectedBookIds.forEach { bookId ->
-                    bookGenerations[bookId] = generationOfLocked(bookId) + 1L
-                }
+                globalGeneration = ++generationCounter
+                bookGenerations.clear()
                 cache.clear()
                 inFlight.values.toList().also { inFlight.clear() }
             }
@@ -356,7 +340,7 @@ class RsvpFrameRepositoryImpl(
     override fun invalidateBook(bookId: BookId) {
         val deferredToCancel =
             synchronized(cacheLock) {
-                bookGenerations[bookId.value] = generationOfLocked(bookId.value) + 1L
+                bookGenerations[bookId.value] = ++generationCounter
                 cache.keys.removeAll { key -> key.bookId == bookId.value }
                 inFlight
                     .filterKeys { key -> key.bookId == bookId.value }
@@ -370,7 +354,7 @@ class RsvpFrameRepositoryImpl(
     private fun currentGeneration(bookId: BookId): Long =
         synchronized(cacheLock) { generationOfLocked(bookId.value) }
 
-    private fun generationOfLocked(bookId: String): Long = bookGenerations[bookId] ?: 0L
+    private fun generationOfLocked(bookId: String): Long = bookGenerations[bookId] ?: globalGeneration
 
     private companion object {
         private const val CACHE_INITIAL_CAPACITY = 12

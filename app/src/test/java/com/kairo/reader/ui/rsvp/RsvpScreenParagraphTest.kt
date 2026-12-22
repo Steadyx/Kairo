@@ -11,6 +11,22 @@ import org.junit.Test
 
 class RsvpScreenParagraphTest {
     @Test
+    fun previewInANovelLengthParagraphReadsOnlyNearbyText() {
+        val tokens = object : AbstractList<Token>() {
+            override val size = 200_000
+            override fun get(index: Int): Token {
+                check(index in 99_900..100_100)
+                return Token("word$index", TokenType.WORD)
+            }
+        }
+        val paragraph = requireNotNull(resolveRsvpParagraph(tokens, 100_000))
+        val preview = buildRsvpParagraphAnnotatedText(paragraph, 100_000, SpanStyle(), highlightWindowFraction = 0.5f)
+        assertTrue(preview.text.startsWith("... "))
+        assertTrue(preview.text.endsWith(" ..."))
+        assertTrue(preview.text.contains("word100000"))
+    }
+
+    @Test
     fun compactPreviewWindowKeepsHighlightedWordVisible() {
         val tokens =
             (0 until 40).map { index ->

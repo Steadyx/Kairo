@@ -4,6 +4,9 @@ import com.kairo.reader.core.model.BookId
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.Token
 
+// Above this size, keep just the active chapter and prepare timed reading in windows.
+internal const val MAX_CACHED_CHAPTER_TOKENS = 16_384
+
 interface TokenRepository {
     suspend fun getTokens(
         bookId: BookId,

@@ -4,6 +4,8 @@ import com.kairo.reader.core.dispatchers.DispatcherProvider
 import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.BookId
 import com.kairo.reader.core.model.Chapter
+import com.kairo.reader.core.model.LibrarySearchResult
+import com.kairo.reader.core.model.LibrarySearchResultKind
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.data.books.BookImportResult
@@ -45,10 +47,73 @@ class ReaderViewModelConcurrencyTest {
     }
 
     @Test
+    fun resizingANovelDoesNotBlockOrReplaceTheNextChapter() = runTest(testDispatcher) {
+        val chapters = listOf(textChapter(0, "Novel"), textChapter(1, "Next"))
+        val book = Book(BookId("book"), "Book", emptyList(), chapters = chapters)
+        val provider = object : DispatcherProvider {
+            override val default = testDispatcher
+            override val io = testDispatcher
+        }
+        val novel = List(20_000) { Token("word", TokenType.WORD) }
+        val tokens = FakeTokenRepository(novel)
+        val viewModel = ReaderViewModel(FakeBookRepository(book, chapters), tokens, provider)
+        viewModel.loadBook(book)
+        advanceUntilIdle()
+        val original = viewModel.uiState.value.chapterData
+        viewModel.updatePaginationMetrics(36f, 480)
+        assertTrue(viewModel.uiState.value.chapterData === original)
+        viewModel.updatePaginationMetrics(16f, 800)
+        advanceUntilIdle()
+        assertEquals(buildChapterPages(novel, estimateWordsPerPage(16f, 800)), viewModel.uiState.value.chapterData?.pages)
+        viewModel.updatePaginationMetrics(36f, 480)
+        viewModel.loadChapter(1, initialFocusIndex = 1_000)
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.chapterIndex)
+        assertEquals(1_000, viewModel.uiState.value.focusIndex)
+        assertEquals(buildChapterPages(novel, estimateWordsPerPage(36f, 480)), viewModel.uiState.value.chapterData?.pages)
+    }
+
+    @Test
+    fun jumpingInsideAnOversizedActiveChapterReusesItAndSkipsAdjacentPreload() = runTest(testDispatcher) {
+        val chapters = listOf(textChapter(0, "Underestimated"), textChapter(1, "Next"))
+        val book = Book(BookId("book"), "Book", emptyList(), chapters = chapters)
+        val provider = object : DispatcherProvider {
+            override val default = testDispatcher
+            override val io = testDispatcher
+        }
+        val tokens = FakeTokenRepository(List(20_000) { Token("word", TokenType.WORD) })
+        val viewModel = ReaderViewModel(FakeBookRepository(book, chapters), tokens, provider)
+        viewModel.loadBook(book)
+        advanceUntilIdle()
+        viewModel.loadChapter(0, initialFocusIndex = 18_000)
+        advanceUntilIdle()
+        assertEquals(18_000, viewModel.uiState.value.focusIndex)
+        assertEquals(listOf(0), tokens.requestedChapters)
+    }
+
+    @Test
     fun nextRequestClearsPreviousLastPageForCachedDestination() = assertNextClearsPreviousPage(cached = true)
 
     @Test
     fun nextRequestClearsPreviousLastPageForUncachedDestination() = assertNextClearsPreviousPage(cached = false)
+
+    @Test
+    fun readerDoesNotPreloadANovelAlongsideTheCurrentChapter() = runTest(testDispatcher) {
+        val chapters = listOf(textChapter(0, "Intro"), textChapter(1, "Novel").copy(wordCount = 166_489), textChapter(2, "End"))
+        val book = Book(BookId("book"), "Book", emptyList(), chapters = chapters)
+        val provider = object : DispatcherProvider {
+            override val default = testDispatcher
+            override val io = testDispatcher
+        }
+        val tokens = FakeTokenRepository()
+        val viewModel = ReaderViewModel(FakeBookRepository(book, chapters), tokens, provider)
+        viewModel.loadBook(book)
+        advanceUntilIdle()
+        assertEquals(listOf(0), tokens.requestedChapters)
+        viewModel.loadChapter(1)
+        advanceUntilIdle()
+        assertEquals(listOf(0, 1), tokens.requestedChapters)
+    }
 
     @Test
     fun loadBookRestoresImagePageIndex() = runTest(testDispatcher) {
@@ -58,8 +123,10 @@ class ReaderViewModelConcurrencyTest {
             override val default = testDispatcher
             override val io = testDispatcher
         }
-        val viewModel = ReaderViewModel(FakeBookRepository(book, chapters), FakeTokenRepository(), provider)
+        val viewModel = ReaderViewModel(FakeBookRepository(book, chapters), FakeTokenRepository(emptyList()), provider)
         viewModel.loadBook(book, initialPageIndex = 2)
+        advanceUntilIdle()
+        viewModel.updatePaginationMetrics(36f, 480)
         advanceUntilIdle()
         assertEquals(2, viewModel.uiState.value.pageIndexOverride)
     }
@@ -336,6 +403,65 @@ class ReaderViewModelConcurrencyTest {
             advanceUntilIdle()
 
             assertEquals(4, viewModel.uiState.value.focusIndex)
+
+            val passage = LibrarySearchResult(
+                id = "passage",
+                kind = LibrarySearchResultKind.PASSAGE,
+                bookId = book.id,
+                bookTitle = book.title,
+                chapterIndex = 0,
+                chapterTitle = null,
+                tokenIndex = 0,
+                matchStartCodePointOffset = 4,
+                matchLengthCodePoints = "abc needle".length,
+                title = "One",
+                snippet = "abc needle",
+            )
+            viewModel.loadChapter(0, searchResult = passage)
+            assertEquals(4, viewModel.uiState.value.focusIndex)
+            assertNull(viewModel.uiState.value.searchMatch)
+            advanceUntilIdle()
+            assertEquals(3, viewModel.uiState.value.focusIndex)
+            assertEquals(ReaderSearchMatch(passage, 3..4), viewModel.uiState.value.searchMatch)
+
+            viewModel.updatePaginationMetrics(36f, 480)
+            advanceUntilIdle()
+            assertEquals(ReaderSearchMatch(passage, 3..4), viewModel.uiState.value.searchMatch)
+
+            viewModel.loadChapter(0, searchResult = passage.copy(id = "next", matchStartCodePointOffset = 8))
+            viewModel.loadChapter(0, initialFocusIndex = 1)
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.focusIndex)
+            assertEquals(ReaderSearchMatch(passage, 3..4), viewModel.uiState.value.searchMatch)
+
+            viewModel.loadChapter(0, searchResult = passage)
+            viewModel.setFocusIndex(2)
+            advanceUntilIdle()
+            assertEquals(2, viewModel.uiState.value.focusIndex)
+
+            viewModel.loadChapter(0, searchResult = passage)
+            viewModel.setPageIndex(0, 1)
+            advanceUntilIdle()
+            assertEquals(1, viewModel.uiState.value.focusIndex)
+            assertEquals(0, viewModel.uiState.value.pageIndexOverride)
+
+            val saved = passage.copy(
+                kind = LibrarySearchResultKind.SAVED,
+                matchStartCodePointOffset = null,
+                tokenIndex = 4,
+                endTokenIndex = 3,
+            )
+            viewModel.loadChapter(0, searchResult = saved)
+            advanceUntilIdle()
+            assertEquals(4, viewModel.uiState.value.focusIndex)
+            assertEquals(ReaderSearchMatch(saved, 3..4), viewModel.uiState.value.searchMatch)
+
+            viewModel.loadChapter(0, initialSearchCodePointOffset = 4)
+            advanceUntilIdle()
+            assertEquals(3, viewModel.uiState.value.focusIndex)
+            viewModel.loadBook(book)
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.searchMatch)
         }
 
     @Test

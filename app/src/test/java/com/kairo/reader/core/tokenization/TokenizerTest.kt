@@ -21,6 +21,42 @@ class TokenizerTest {
         )
 
     @Test
+    fun poolingPreservesPunctuationDialogueAndNumericNormalization() {
+        val text = "It was − 10 ° C at 9:30 p.m. “Wait… please.” Then 1, 2."
+        val expected = tokenizer.tokenize(chapter(text))
+        val repeated = tokenizer.tokenize(chapter(List(2_000) { text }.joinToString("\n\n")))
+        assertEquals(expected, repeated.take(expected.size))
+        assertEquals(expected, repeated.takeLast(expected.size))
+        assertEquals(2_000 * (expected.size + 1) - 1, repeated.size)
+    }
+
+    @Test
+    fun largeHtmlChapterKeepsStructuralPausesInDocumentOrder() {
+        val text = "Paragraph\n\n".repeat(5_000) + "Title\n\nQuote\n\nCode\n\nOne\n\nTwo\n\nEnd"
+        val html = "<p>Paragraph</p>".repeat(5_000) +
+            "<script>'<h1>'</script><style>/* <li> */</style>" +
+            "<H2 id='title'>Title</H2><blockquote>Quote</blockquote><pre>Code</pre>" +
+            "<li>One</li><li>Two</li><div>End</div>"
+        val pauses = tokenizer.tokenize(chapter(text, html))
+            .filter { it.type == TokenType.PARAGRAPH_BREAK }
+            .map { it.pauseAfterMs }
+
+        assertEquals(5_005, pauses.size)
+        assertEquals(listOf(0L, 140L, 310L, 250L, 160L, 0L, 120L), pauses.takeLast(7))
+    }
+
+    @Test
+    fun repeatedTokensShareStorageWithoutLosingDialogueOrPositions() {
+        val tokens = tokenizer.tokenize(chapter("İstanbul İstanbul “İstanbul”\n\n".repeat(5_000)))
+        assertEquals(29_999, tokens.size)
+        assertTrue(tokens[0] === tokens[1])
+        assertTrue(tokens[0] === tokens[6])
+        assertFalse(tokens[0].isDialogue)
+        assertTrue(tokens[3].isDialogue)
+        assertEquals(TokenType.PARAGRAPH_BREAK, tokens[5].type)
+    }
+
+    @Test
     fun preservesSourcePositionsAndDisplaySpacingInsideCompactExpressions() {
         val text = "Café at 9:30 p.m. with Zoë."
         val tokens = tokenizer.tokenize(chapter(text))

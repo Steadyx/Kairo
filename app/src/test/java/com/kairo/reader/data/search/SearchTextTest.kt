@@ -17,6 +17,8 @@ class SearchTextTest {
         val tokens = Tokenizer().tokenize(Chapter(0, null, "", text))
         assertEquals(1..1, resolveSearchTokenRange(text, tokens, text.indexOf("alpha"), "alpha".length))
         assertEquals(2..2, resolveSearchTokenRange(text, tokens, text.indexOf("cooperate"), "cooperate".length))
+        assertEquals(1..1, resolveSearchTokenRange(text, tokens, text.indexOf("alpha"), 1))
+        assertEquals(1..3, resolveSearchTokenRange(text, tokens, text.indexOf("alpha"), Int.MAX_VALUE))
     }
 
     @Test

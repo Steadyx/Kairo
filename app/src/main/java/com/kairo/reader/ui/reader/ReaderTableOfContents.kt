@@ -13,22 +13,15 @@ internal fun resolveActiveTableOfContentsEntry(
     val entriesInCurrentChapter =
         linkedEntries.filter { entry -> entry.target?.chapterIndex == chapterIndex }
     if (entriesInCurrentChapter.isNotEmpty() && chapterData != null) {
-        val positionedEntries =
-            entriesInCurrentChapter.map { entry ->
-                val target = requireNotNull(entry.target)
-                val tokenIndex =
-                    ReaderTextPositionResolver.resolveTokenIndex(
-                        plainText = chapterData.plainText,
-                        tokens = chapterData.tokens,
-                        characterOffset = target.characterOffset,
-                    )
-                entry to tokenIndex
-            }
-        return positionedEntries.lastOrNull { (_, tokenIndex) -> tokenIndex <= focusIndex }?.first
-            ?: positionedEntries.first().first
+        return entriesInCurrentChapter.lastOrNull { entry ->
+            chapterData.tokenIndexAt(requireNotNull(entry.target).characterOffset) <= focusIndex
+        } ?: entriesInCurrentChapter.first()
     }
     return linkedEntries.lastOrNull { entry ->
         val targetChapterIndex = entry.target?.chapterIndex ?: return@lastOrNull false
         targetChapterIndex <= chapterIndex
     }
 }
+
+internal fun ChapterData.tokenIndexAt(characterOffset: Int): Int =
+    contentsPositions[characterOffset] ?: ReaderTextPositionResolver.resolveTokenIndex(plainText, tokens, characterOffset)

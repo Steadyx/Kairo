@@ -88,11 +88,13 @@ private fun hasNaturalBoundaryBefore(
     return false
 }
 
+private val INLINE_WHITESPACE = Regex("\\s+")
+
 fun normalizeWhitespace(input: String): String =
     input
         .split("\n")
         .joinToString("\n") { line ->
-            line.trim().replace(Regex("\\s+"), " ")
+            line.trim().replace(INLINE_WHITESPACE, " ")
         }.trim()
 
 /**

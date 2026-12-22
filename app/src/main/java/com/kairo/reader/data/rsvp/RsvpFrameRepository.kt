@@ -11,10 +11,11 @@ data class RsvpFrameSet(
     val baseTempoMs: Long,
     val frameIndexMap: RsvpFrameIndexMap = RsvpFrameIndexMap.from(frames),
     val initialRampStartFrameIndex: Int = 0,
+    val nextWindowStart: Int? = null,
 )
 
 interface RsvpFrameRepository {
-    /** Full chapter navigation; startIndex selects the initial playback position, not its bounds. */
+    /** Chapter-relative positions. For large chapters, continue at nextWindowStart until it is null. */
     suspend fun getSeekableFrames(
         bookId: BookId,
         chapterIndex: Int,

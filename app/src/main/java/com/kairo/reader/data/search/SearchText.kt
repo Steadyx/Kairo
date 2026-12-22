@@ -88,18 +88,10 @@ internal fun resolveSearchTokenRange(
     matchOffset: Int,
     matchLength: Int,
 ): IntRange {
-    val start =
-        TokenTextPositionResolver.resolveTokenIndex(
-            plainText = plainText,
-            tokens = tokens,
-            characterOffset = matchOffset,
-        )
-    val end =
-        TokenTextPositionResolver.resolveTokenIndex(
-            plainText = plainText,
-            tokens = tokens,
-            characterOffset = (matchOffset + matchLength - 1).coerceAtLeast(matchOffset),
-        )
+    val lastOffset = (matchOffset.toLong() + matchLength - 1).coerceIn(matchOffset.toLong(), Int.MAX_VALUE.toLong()).toInt()
+    val positions = TokenTextPositionResolver.resolveTokenIndices(plainText, tokens, listOf(matchOffset, lastOffset))
+    val start = positions.getValue(matchOffset)
+    val end = positions.getValue(lastOffset)
     return minOf(start, end)..maxOf(start, end)
 }
 

@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -280,7 +281,10 @@ internal fun ParagraphText(
                         )
                 }
             },
-        onTextLayout = { layoutResult = it },
+        onTextLayout = { layout ->
+            layoutResult = layout
+            visualContent.focusOffset?.let { actions.onFocusBounds(layout.getBoundingBox(it)) }
+        },
     )
 }
 
@@ -321,6 +325,7 @@ internal data class ParagraphTextActions(
     val onSelectionStart: (Int) -> Unit = {},
     val onSelectionExtend: (Int) -> Unit = {},
     val onSelectionCancel: () -> Unit = {},
+    val onFocusBounds: (Rect) -> Unit = {},
 )
 
 private const val PARAGRAPH_INDENT_FACTOR = 0.55f

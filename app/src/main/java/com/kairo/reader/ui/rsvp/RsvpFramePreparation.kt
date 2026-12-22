@@ -11,6 +11,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.select
 
@@ -121,6 +122,72 @@ internal fun prepareRsvpNavigation(context: RsvpUiContext): RsvpUiContext {
             isComplete = true,
             frameIndexMap = chapter.frameIndexMap,
             initialRampStartFrameIndex = chapter.initialRampStartFrameIndex,
+            nextWindowStart = chapter.nextWindowStart,
         ),
     )
+}
+
+private const val WINDOW_PREPARE_FRAMES = 32
+
+/** Prepare ahead while playing. A scrub or rewind can cancel that request and move the window back. */
+internal suspend fun followPlaybackWindow(
+    current: RsvpFrameSet,
+    runtime: RsvpRuntimeState,
+    book: RsvpBookContext,
+    config: RsvpConfig,
+    repository: RsvpFrameRepository,
+    publish: (RsvpFrameSet?) -> Unit,
+) {
+    val frames = current.frames
+    if (frames.isEmpty()) return
+    val canGoBack = frames.first().originalTokenIndex > 0 && current.initialRampStartFrameIndex > 0
+    val canMoveForward = frames.last().originalTokenIndex > frames[current.initialRampStartFrameIndex].originalTokenIndex
+    fun requestedStart(): Int? {
+        val index = runtime.frameIndex
+        return when {
+            runtime.isExiting || runtime.completed -> null
+            runtime.pendingWindowTarget != null -> runtime.pendingWindowTarget
+            hasConsumedLoadedFrames(runtime, frames) -> current.nextWindowStart
+            canGoBack && index == 0 -> frames.first().originalTokenIndex
+            current.nextWindowStart == null -> null
+            canMoveForward && index == frames.lastIndex && !runtime.isPlaying -> frames.last().originalTokenIndex
+            index >= frames.lastIndex - WINDOW_PREPARE_FRAMES && runtime.isPlaying && !runtime.isScrubbing -> current.nextWindowStart
+            else -> null
+        }
+    }
+    // A replacement can reset the frame index to zero before Compose disposes this window.
+    var published = false
+    snapshotFlow { requestedStart() }.collectLatest { target ->
+        if (published || target == null) return@collectLatest
+        val continuing = target == current.nextWindowStart
+        val replacement = runCatching {
+            repository.getSeekableFrames(
+                book.bookId,
+                book.chapterIndex,
+                config.copy(startDelayMs = 0L, rampUpFrames = 0),
+                target,
+                book.generationOptions,
+            )
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+        if (continuing) {
+            snapshotFlow { runtime.pendingWindowTarget == target || hasConsumedLoadedFrames(runtime, frames) }.first { it }
+        }
+        if (requestedStart() != target) return@collectLatest
+        published = true
+        if (replacement == null || replacement.frames.isEmpty()) {
+            publish(null)
+            return@collectLatest
+        }
+        if (continuing || runtime.pendingWindowTarget != null) {
+            runtime.currentTokenIndex = target
+            runtime.currentResumeCursor = -1
+        } else {
+            syncRuntimePositionFromVisibleFrame(runtime, frames, book)
+            if (runtime.isScrubbing) {
+                runtime.dragStartFrameIndex += replacement.initialRampStartFrameIndex - runtime.frameIndex
+            }
+        }
+        alignRuntimeToFrameSet(runtime, replacement, book)
+        publish(replacement)
+    }
 }

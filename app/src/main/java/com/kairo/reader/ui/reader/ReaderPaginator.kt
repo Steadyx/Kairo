@@ -356,4 +356,4 @@ private const val PAGINATION_VIEWPORT_MIN_DP = 480
 internal fun rePageChapterData(
     chapterData: ChapterData,
     wordsPerPage: Int,
-): ChapterData = chapterData.copy(pages = buildChapterPages(chapterData.tokens, wordsPerPage))
+): ChapterData = chapterData.copy(pages = buildChapterPages(chapterData.tokens, wordsPerPage), wordsPerPage = wordsPerPage)

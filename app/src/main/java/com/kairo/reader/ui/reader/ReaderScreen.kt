@@ -69,7 +69,6 @@ import com.kairo.reader.core.model.nearestWordIndex
 import com.kairo.reader.data.search.LibrarySearchConstraints
 import com.kairo.reader.data.search.LibrarySearchState
 import com.kairo.reader.data.search.limitSearchQuery
-import com.kairo.reader.data.search.resolveSearchResultTokenRange
 import com.kairo.reader.ui.rememberWindowContainerMetrics
 import com.kairo.reader.ui.search.LibrarySearchOverlay
 import com.kairo.reader.ui.tutorial.StartingTutorialOverlay
@@ -197,9 +196,10 @@ fun ReaderScreen(
             }
         }
 
+    val listStateKey = "${renderState.listStateKey}-${uiState.navigationId}"
     val listStateHolder =
         rememberReaderListState(
-            listStateKey = renderState.listStateKey,
+            listStateKey = listStateKey,
             focusListIndex = renderState.focusListIndex,
             listItemCount = renderState.listItemCount,
             invertedScroll = invertedScroll,
@@ -275,16 +275,9 @@ fun ReaderScreen(
         }
     val bookSearchResults = visibleSearchState?.results.orEmpty()
     val activeSearchResult = activeSearchResultId?.let { id -> bookSearchResults.firstOrNull { it.id == id } }
-    val searchMatchRange =
-        remember(activeSearchResult, chapterIndex, uiState.chapterData) {
-            activeSearchResult
-                ?.takeIf { it.chapterIndex == chapterIndex }
-                ?.let { result ->
-                    uiState.chapterData?.let { chapter ->
-                        resolveSearchResultTokenRange(result, chapter.plainText, chapter.tokens)
-                    }
-                }
-        }
+    val searchMatchRange = uiState.searchMatch
+        ?.takeIf { it.result == activeSearchResult && it.result.chapterIndex == chapterIndex }
+        ?.tokenRange
     val backTarget =
         resolveReaderBackTarget(
             showNoteDialog = showNoteDialog && selectionRange != null,
@@ -385,7 +378,7 @@ fun ReaderScreen(
             selectionRange == null &&
             activeSearchResult == null
     val overlayBottomPadding =
-        if (showTimedReadingLauncher) {
+        if (showTimedReadingLauncher || activeSearchResult != null) {
             if (compactLandscape) {
                 76.dp
             } else {
@@ -502,7 +495,7 @@ fun ReaderScreen(
                         isBlankPage = renderState.currentPage?.kind == ChapterPageKind.BLANK,
                         displayBlocks = renderState.displayBlocks,
                         listState = listStateHolder.listState,
-                        listStateKey = renderState.listStateKey,
+                        listStateKey = listStateKey,
                         invertedScroll = invertedScroll,
                         bottomInset = bottomInset,
                         overlayBottomPadding = overlayBottomPadding,
