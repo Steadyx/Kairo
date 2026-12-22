@@ -58,7 +58,7 @@ class Tokenizer {
             val nextParagraph = paragraphs.getOrNull(index + 1)
             val nextIsPageBreak = nextParagraph?.let(::isPageBreakParagraph) == true
             if (index < paragraphs.lastIndex && !isPageBreak && !nextIsPageBreak) {
-                val currentCue = blockCues.getOrNull(index) ?: BlockCue(BlockType.PARAGRAPH)
+                val currentCue = blockCues.getOrNull(index) ?: BlockType.PARAGRAPH
                 val nextCue = blockCues.getOrNull(index + 1)
                 val extraPause = structuralPauseMs(currentCue, nextCue)
                 tokens +=
@@ -235,20 +235,20 @@ class Tokenizer {
     }
 
     private fun structuralPauseMs(
-        current: BlockCue,
-        next: BlockCue?,
+        current: BlockType,
+        next: BlockType?,
     ): Long {
         var extra = 0L
 
-        when (current.type) {
+        when (current) {
             BlockType.HEADING -> extra += HEADING_AFTER_MS
             BlockType.BLOCKQUOTE -> extra += BLOCKQUOTE_AFTER_MS
             BlockType.PREFORMATTED -> extra += PREFORMATTED_AFTER_MS
-            BlockType.LIST_ITEM -> if (next?.type != BlockType.LIST_ITEM) extra += LIST_END_AFTER_MS
+            BlockType.LIST_ITEM -> if (next != BlockType.LIST_ITEM) extra += LIST_END_AFTER_MS
             BlockType.PARAGRAPH -> Unit
         }
 
-        when (next?.type) {
+        when (next) {
             BlockType.HEADING -> extra += HEADING_BEFORE_MS
             BlockType.BLOCKQUOTE -> extra += BLOCKQUOTE_BEFORE_MS
             BlockType.PREFORMATTED -> extra += PREFORMATTED_BEFORE_MS
@@ -258,7 +258,7 @@ class Tokenizer {
         return extra.coerceAtLeast(0L)
     }
 
-    private fun extractBlockCues(html: String): List<BlockCue> {
+    private fun extractBlockCues(html: String): List<BlockType> {
         if (html.isBlank()) return emptyList()
 
         val cleaned =
@@ -266,23 +266,16 @@ class Tokenizer {
                 .replace(Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
                 .replace(Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), "")
 
-        val tagRegex =
-            Regex("<\\s*(h[1-6]|li|blockquote|pre|p|div|br)\\b[^>]*>", RegexOption.IGNORE_CASE)
-        val matches = tagRegex.findAll(cleaned).toList()
-        val cues = mutableListOf<BlockCue>()
-        if (matches.isNotEmpty()) {
-            for (i in matches.indices) {
-                val match = matches[i]
-                val tag = match.groupValues[1].lowercase()
-                val type =
-                    when {
-                        tag.startsWith("h") -> BlockType.HEADING
-                        tag == "li" -> BlockType.LIST_ITEM
-                        tag == "blockquote" -> BlockType.BLOCKQUOTE
-                        tag == "pre" -> BlockType.PREFORMATTED
-                        else -> BlockType.PARAGRAPH
-                    }
-                cues += BlockCue(type)
+        // Android can retain a native copy of the entire chapter per findAll result.
+        val matcher = BLOCK_TAG.toPattern().matcher(cleaned)
+        val cues = mutableListOf<BlockType>()
+        while (matcher.find()) {
+            cues += when (matcher.group(1).orEmpty().lowercase()) {
+                "li" -> BlockType.LIST_ITEM
+                "blockquote" -> BlockType.BLOCKQUOTE
+                "pre" -> BlockType.PREFORMATTED
+                "h1", "h2", "h3", "h4", "h5", "h6" -> BlockType.HEADING
+                else -> BlockType.PARAGRAPH
             }
         }
 
@@ -376,6 +369,7 @@ class Tokenizer {
         private const val PREFORMATTED_BEFORE_MS = 110L
         private const val PREFORMATTED_AFTER_MS = 160L
         private const val LIST_END_AFTER_MS = 120L
+        private val BLOCK_TAG = Regex("<\\s*(h[1-6]|li|blockquote|pre|p|div|br)\\b[^>]*>", RegexOption.IGNORE_CASE)
 
         // All punctuation characters we want to handle (NOT including apostrophes used in contractions)
         private val PUNCTUATION =
@@ -465,6 +459,4 @@ class Tokenizer {
         BLOCKQUOTE,
         PREFORMATTED,
     }
-
-    private data class BlockCue(val type: BlockType,)
 }

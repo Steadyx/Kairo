@@ -21,6 +21,21 @@ class TokenizerTest {
         )
 
     @Test
+    fun largeHtmlChapterKeepsStructuralPausesInDocumentOrder() {
+        val text = "Paragraph\n\n".repeat(5_000) + "Title\n\nQuote\n\nCode\n\nOne\n\nTwo\n\nEnd"
+        val html = "<p>Paragraph</p>".repeat(5_000) +
+            "<script>'<h1>'</script><style>/* <li> */</style>" +
+            "<H2 id='title'>Title</H2><blockquote>Quote</blockquote><pre>Code</pre>" +
+            "<li>One</li><li>Two</li><div>End</div>"
+        val pauses = tokenizer.tokenize(chapter(text, html))
+            .filter { it.type == TokenType.PARAGRAPH_BREAK }
+            .map { it.pauseAfterMs }
+
+        assertEquals(5_005, pauses.size)
+        assertEquals(listOf(0L, 140L, 310L, 250L, 160L, 0L, 120L), pauses.takeLast(7))
+    }
+
+    @Test
     fun repeatedTokensShareStorageWithoutLosingDialogueOrPositions() {
         val tokens = tokenizer.tokenize(chapter("İstanbul İstanbul “İstanbul”\n\n".repeat(5_000)))
         assertEquals(29_999, tokens.size)
