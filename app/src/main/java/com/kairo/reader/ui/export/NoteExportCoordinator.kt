@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -359,7 +360,7 @@ internal class NoteExportCoordinatorViewModel(
                 initializer {
                     NoteExportCoordinatorViewModel(
                         service = container.noteExportService,
-                        stringResource = { resourceId -> container.resources.getString(resourceId) },
+                        stringResource = { resourceId -> ContextCompat.getString(container, resourceId) },
                         savedStateHandle = createSavedStateHandle(),
                     )
                 }

@@ -3,12 +3,63 @@ package com.kairo.reader.sample
 import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.BookId
 import com.kairo.reader.core.model.Chapter
+import java.util.Locale
 
 object SampleBooks {
     const val STARTER_BOOK_ID = "kairo-starter-book"
     const val STARTER_BOOK_TITLE = "Kairo Starter Book"
 
-    fun defaultSample(): Book = starterBook()
+    fun defaultSample(language: String = Locale.getDefault().language): Book =
+        if (language == "ar") arabicStarterBook() else starterBook()
+
+    private fun arabicStarterBook(): Book =
+        Book(
+            id = BookId(STARTER_BOOK_ID),
+            title = "دليل البدء في Kairo",
+            authors = listOf("فريق Kairo"),
+            languageTag = "ar",
+            coverImage = null,
+            chapters = listOf(
+                chapter(
+                    index = 0,
+                    title = "مرحبًا بك",
+                    paragraphs = listOf(
+                        "مرحبًا بك في Kairo. يتيح لك هذا الكتاب التمهيدي تجربة شاشات القراءة أثناء الجولة التعريفية الأولى.",
+                        "يمكنك الاحتفاظ به للتدرّب أو حذفه لاحقًا مثل أي كتاب آخر في مكتبتك.",
+                        "عندما تكون مستعدًا، انتقل إلى الفصل التالي وجرّب أدوات القارئ.",
+                    ),
+                ),
+                chapter(
+                    index = 1,
+                    title = "أساسيات القارئ",
+                    paragraphs = listOf(
+                        "تُحدّد كلمة التركيز المظلّلة في القارئ موضع بدء القراءة السريعة. انقر عليها أو استخدم شريط التشغيل لبدء RSVP.",
+                        "استخدم زرّي السابق والتالي في الأعلى لتغيير الصفحة أو الفصل. يمكنك أيضًا السحب يمينًا أو يسارًا للتنقّل.",
+                        "افتح قائمة القارئ للوصول إلى الإشارات المرجعية والفهرس ووضع التركيز وإعدادات القارئ دون مغادرة الكتاب.",
+                    ),
+                ),
+                chapter(
+                    index = 2,
+                    title = "التدرّب على القراءة السريعة",
+                    paragraphs = listOf(
+                        "يعرض RSVP الكلمات في موضع ثابت لتبقى عيناك في المنتصف. انقر على الشاشة لإيقاف القراءة مؤقتًا أو استئنافها.",
+                        "عند ظهور عناصر التحكّم، استخدم الزر الأوسط للتشغيل والإيقاف المؤقت والزرّين الجانبيين للتنقّل إطارًا بإطار.",
+                        "اسحب لأعلى أو لأسفل لضبط السرعة، ويمينًا أو يسارًا للتنقّل. " +
+                            "لمزيد من الخيارات، توقّف مؤقتًا وافتح الإعدادات من الزاوية العلوية.",
+                    ),
+                ),
+                chapter(
+                    index = 3,
+                    title = "خصّص تجربتك",
+                    paragraphs = listOf(
+                        "من الإعدادات الرئيسية يمكنك تغيير اللغة وضبط RSVP ومظهر القارئ ووضع التركيز " +
+                            "والوصول إلى روابط الدعم وإعادة الجولة.",
+                        "تتيح لك الإعدادات داخل القارئ وRSVP تغيير طريقة العرض دون مغادرة الكتاب الحالي.",
+                        "جرّب استيراد كتبك الإلكترونية أو مستنداتك بالصيغ المدعومة. يمكنك حذف هذا الدليل من المكتبة عندما تستغني عنه.",
+                    ),
+                ),
+            ),
+        )
 
     fun starterBook(): Book =
         Book(

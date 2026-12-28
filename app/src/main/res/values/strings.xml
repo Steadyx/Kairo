@@ -660,4 +660,7 @@
     <string name="rsvp_word_parts_subtitle">Show selected long English words with a moving highlight. Extra time is controlled separately.</string>
     <string name="rsvp_reading_support_off">Off</string>
     <string name="rsvp_reading_support_strong">Strong</string>
+    <string name="reader_chapter_image_limit">This chapter contains too many images to display.</string>
+    <string name="reader_chapter_retry">Try reopening the book.</string>
+    <string name="import_file_size_limit">The file exceeds the %1$d MB import limit.</string>
 </resources>

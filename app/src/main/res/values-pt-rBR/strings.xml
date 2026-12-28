@@ -648,4 +648,7 @@
     <string name="rsvp_word_parts_subtitle">Destaca em partes algumas palavras longas em inglês. O tempo extra é ajustado separadamente.</string>
     <string name="rsvp_reading_support_off">Desativado</string>
     <string name="rsvp_reading_support_strong">Forte</string>
+    <string name="reader_chapter_image_limit">Este capítulo tem imagens demais para ser exibido.</string>
+    <string name="reader_chapter_retry">Tente abrir o livro novamente.</string>
+    <string name="import_file_size_limit">O arquivo excede o limite de importação de %1$d MB.</string>
 </resources>

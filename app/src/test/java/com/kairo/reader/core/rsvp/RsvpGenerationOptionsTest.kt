@@ -39,6 +39,7 @@ class RsvpGenerationOptionsTest {
             "pt-BR" to "A casa fica perto do rio antigo.",
             "ja" to "私は本を読んでいます。",
             "zh-CN" to "我正在阅读这本书。",
+            "ar" to "يقع البيت قرب النهر القديم.",
         )
         val engine = ComprehensionRsvpEngine()
         val config = RsvpConfig(enablePhraseChunking = true, maxWordsPerUnit = 2, maxChunkLength = 32)

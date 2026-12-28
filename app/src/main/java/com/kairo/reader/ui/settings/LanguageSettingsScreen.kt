@@ -43,6 +43,7 @@ private val SUPPORTED_LANGUAGE_TAGS =
         "de",
         "ja",
         "zh-Hans",
+        "ar",
     )
 
 data class LanguageOption(val tag: String?, val label: String,)

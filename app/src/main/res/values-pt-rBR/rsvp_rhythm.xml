@@ -19,4 +19,5 @@
     <string name="rsvp_rhythm_landings">Finais de trechos</string>
     <string name="rsvp_rhythm_variation">Ênfase nas palavras</string>
     <string name="rsvp_rhythm_restart">Retomada gradual</string>
+    <string name="rsvp_rhythm_sample">@string/rsvp_rhythm_sample_english</string>
 </resources>

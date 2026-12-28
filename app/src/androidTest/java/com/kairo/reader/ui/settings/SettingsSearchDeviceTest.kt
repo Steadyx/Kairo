@@ -1,6 +1,8 @@
 package com.kairo.reader.ui.settings
 
+import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.view.View
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.navigation.compose.NavHost
@@ -25,6 +28,7 @@ import com.kairo.reader.ui.reader.ReaderMenuOverlay
 import com.kairo.reader.ui.reader.ReaderMenuState
 import com.kairo.reader.ui.theme.KairoTheme
 import java.io.File
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,6 +39,18 @@ import org.junit.runner.RunWith
 class SettingsSearchDeviceTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<TestActivity>()
+
+    @Test
+    fun arabicIsSelectableAndResolvesRtlSettingsAndPlurals() {
+        composeRule.setContent { KairoTheme { LanguageSettingsScreen(onBack = {}) } }
+        composeRule.onNodeWithText("العربية").performScrollTo().assertIsDisplayed()
+        val configuration = Configuration().apply { setLocale(Locale.forLanguageTag("ar")) }
+        val resources = composeRule.activity.createConfigurationContext(configuration).resources
+        assertEquals(View.LAYOUT_DIRECTION_RTL, resources.configuration.layoutDirection)
+        assertEquals("الإعدادات", resources.getString(R.string.settings_title))
+        assertEquals("فصلان", resources.getQuantityString(R.plurals.library_chapter_count, 2, 2))
+        assertTrue(searchSettings(buildSettingsSearchIndex(resources), "اللغة").any { it.entry.page == SettingsSearchPage.LANGUAGE })
+    }
 
     @Test
     fun catalogResolvesAllDescriptionsAndOptions() {

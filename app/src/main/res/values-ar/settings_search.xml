@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_requires">يتوفر عند تفعيل «%1$s».</string>
+    <string name="settings_search_hint">البحث في الإعدادات</string>
+    <string name="settings_search_clear">مسح البحث</string>
+    <string name="settings_search_empty_title">لا توجد إعدادات مطابقة</string>
+    <string name="settings_search_empty_description">جرّب البحث باسم إعداد أو ميزة أو بما تريد تغييره.</string>
+    <string name="settings_search_font_size_description">حجم خط النص المعروض أثناء القراءة.</string>
+    <string name="settings_search_theme_description">اختر الألوان ومظهر القراءة، بما في ذلك الوضعان الفاتح والداكن.</string>
+    <string name="settings_search_long_threshold_description">طول الكلمة الذي يبدأ عنده تطبيق الحد الأدنى لمدة عرض الكلمات الطويلة.</string>
+    <string name="settings_search_parentheticals_description">اضبط إيقاع قراءة النص بين قوسين.</string>
+    <string name="settings_search_dialogue_description">اضبط سرعة قراءة الحوار.</string>
+    <string name="settings_search_vertical_description">حرّك نص RSVP لأعلى الشاشة أو لأسفلها.</string>
+    <string name="settings_search_horizontal_description">حرّك نص RSVP أفقيًا على الشاشة.</string>
+    <string name="settings_search_profiles_description">اختر ملفًا شخصيًا للقراءة أو احفظ إعدادات التوقيت الخاصة بك وأدِرها.</string>
+    <string name="settings_search_font_description">اختر الخط المستخدم لعرض نص RSVP.</string>
+    <string name="settings_search_weight_description">اختر مدى سُمك خط نص RSVP.</string>
+    <string name="settings_search_blink_description">يخفّض سطوع الكلمة للحظة عند الانتقال. تظهر فجوة قصيرة بين الكلمات المتكررة ويبقى السياق ثابتًا.</string>
+    <string name="settings_search_context_description">اختر عرض الكلمات السابقة أو السياق المستمر أو سياق الجزء الحالي من الجملة على سطر القراءة.</string>
+    <string name="settings_search_punctuation_description">اضبط مدة الوقفة عند علامة الترقيم هذه أو عند نهاية الفقرة.</string>
+    <string name="settings_search_language_description">اختر لغة قوائم التطبيق وإعداداته.</string>
+</resources>
