@@ -39,7 +39,6 @@ import com.kairo.reader.core.rsvp.segmentation.RsvpDpSegmenter
 import com.kairo.reader.core.rsvp.segmentation.RsvpSegmentationDecision
 import com.kairo.reader.core.rsvp.text.boundaryBefore
 import com.kairo.reader.core.rsvp.text.boundaryBeforeForPunctuation
-import com.kairo.reader.core.rsvp.text.breakMarkerToken
 import com.kairo.reader.core.rsvp.text.findFirstWordCursor
 import com.kairo.reader.core.rsvp.text.findPrevWord
 import com.kairo.reader.core.rsvp.text.isCurrencyPrefixPunctuation
@@ -174,6 +173,11 @@ private fun buildExpandedTokens(
     var index = analysisStartIndex
     while (index < annotated.size) {
         val token = annotated[index]
+        // Older imports can store a bare aside between words without a paragraph token.
+        val previous = lastOrNull()?.token
+        if (previous != null && previous.asideId != token.asideId && !previous.isBreakToken() && !token.isBreakToken()) {
+            add(ExpandedToken(Token("\n", TokenType.PARAGRAPH_BREAK), index, size, 0, 0, originalEndExclusive = index))
+        }
         val end = compactWordEnd(annotated, index, startIndex, config.maxChunkLength)
         if (end > index + 1) {
             val parts = annotated.subList(index, end)
@@ -213,7 +217,13 @@ private fun compactWordEnd(tokens: List<Token>, index: Int, startIndex: Int, max
     var length = first.text.length
     while (tokens.getOrNull(end)?.punctuationRole == PunctuationRole.JOINER) {
         val next = tokens.getOrNull(end + 1) ?: break
-        if (next.type != TokenType.WORD || (index < startIndex && end + 1 >= startIndex)) break
+        if (next.type != TokenType.WORD ||
+            tokens[end].asideId != first.asideId ||
+            next.asideId != first.asideId ||
+            (index < startIndex && end + 1 >= startIndex)
+        ) {
+            break
+        }
         length += tokens[end].text.length + next.text.length
         if (maxLength > 0 && length > maxLength) break
         end += 2
@@ -333,19 +343,27 @@ private fun RsvpGenerationContext.appendBreakFrame(cursor: Int): Int? {
     val nextWordCursor = findFirstWordCursor(expanded, cursor + 1)
     if (nextWordCursor >= expanded.size) return null
 
-    val cursorToken = expanded[cursor].token
-    frames +=
-        RsvpFrame(
-            tokens = listOf(breakMarkerToken(cursorToken.type)),
-            durationMs = breakFrameDurationMs(cursorToken, config),
-            originalTokenIndex = expanded[cursor].originalIndex,
-            resumeCursor = RsvpResumeCursor.fromCharacterOffset(0),
-            nextOriginalTokenIndex = expanded[nextWordCursor].originalIndex,
-            displayOriginalStartIndex = expanded[cursor].originalIndex,
-            displayOriginalEndExclusive = expanded[cursor].originalIndex + 1,
-            displayOriginalStartCharacterOffset = expanded[cursor].sourceCharacterStart,
-            displayOriginalEndCharacterOffset = expanded[cursor].sourceCharacterEndExclusive,
+    val boundary = expanded[cursor]
+    val cursorToken = boundary.token
+    val next = expanded[nextWordCursor]
+    val asideId = next.token.asideId
+    val change = (expanded.getOrNull(cursor - 1)?.token?.asideId ?: 0) != asideId
+    val duration = breakFrameDurationMs(cursorToken, config, change)
+    if (boundary.originalEndExclusive == boundary.originalIndex) {
+        // A layout-only boundary must never claim the following word's resume position.
+        val previous = frames.last()
+        frames[frames.lastIndex] = previous.copy(durationMs = previous.durationMs + duration)
+    } else {
+        frames += RsvpFrame(
+            tokens = listOf(Token(" ", TokenType.PUNCTUATION, asideId = asideId)),
+            durationMs = duration,
+            originalTokenIndex = boundary.originalIndex,
+            nextOriginalTokenIndex = next.originalIndex,
+            displayOriginalEndExclusive = boundary.originalEndExclusive,
+            displayOriginalStartCharacterOffset = boundary.sourceCharacterStart,
+            displayOriginalEndCharacterOffset = boundary.sourceCharacterEndExclusive,
         )
+    }
     rhythm.reset()
     if (cursorToken.type == TokenType.PAGE_BREAK) {
         prose.onPageBreak()
@@ -355,9 +373,12 @@ private fun RsvpGenerationContext.appendBreakFrame(cursor: Int): Int? {
     return cursor + 1
 }
 
+private const val ASIDE_TRANSITION_MS = 180L
+
 private fun breakFrameDurationMs(
     token: Token,
     config: RsvpConfig,
+    changesAside: Boolean,
 ): Long {
     val msPerWord = config.tempoMsPerWord.toDouble()
     val paragraphPauseScale =
@@ -385,7 +406,7 @@ private fun breakFrameDurationMs(
             else -> 0.0
         }
     val extraPause =
-        token.pauseAfterMs.coerceAtLeast(0L).toDouble() *
+        (token.pauseAfterMs.coerceAtLeast(0L) + if (changesAside) ASIDE_TRANSITION_MS else 0L).toDouble() *
             when (token.type) {
                 TokenType.PAGE_BREAK -> pagePauseScale
                 else -> paragraphPauseScale
@@ -396,6 +417,8 @@ private fun breakFrameDurationMs(
 private fun RsvpGenerationContext.appendReadingFrame(cursor: Int): Int? {
     val wordCursor = findFirstWordCursor(expanded, cursor)
     if (wordCursor >= expanded.size) return null
+    // A punctuation-only block must not spill into the next passage.
+    for (index in cursor until wordCursor) if (expanded[index].token.isBreakToken()) return index
     val frameStartCursor = cursor
     val selection = selectFrame(cursor)
     val contextBefore = state.snapshot()

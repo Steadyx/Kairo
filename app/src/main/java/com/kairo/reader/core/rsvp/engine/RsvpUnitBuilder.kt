@@ -98,15 +98,15 @@ private class UnitCursor(
     }
 
     fun consumeTrailingPunctuation() {
-        var scanning = true
-        while (index < expandedTokens.size && scanning) {
+        var end = index
+        while (expandedTokens.getOrNull(end)?.token?.type == TokenType.PUNCTUATION) end++
+        // Opening punctuation can only lead a word in the same block.
+        val followedByWord = expandedTokens.getOrNull(end)?.token?.type == TokenType.WORD
+        while (index < end) {
             val token = expandedTokens[index].token
             val nextToken = expandedTokens.getOrNull(index + 1)?.token
-            val isOpening = isOpeningPunctuation(token, state, nextToken)
-            scanning = token.type == TokenType.PUNCTUATION && shouldAttach(token, nextToken, isOpening)
-            if (scanning) {
-                consume(token)
-            }
+            if (followedByWord && !shouldAttach(token, nextToken, isOpeningPunctuation(token, state, nextToken))) return
+            consume(token)
         }
     }
 
