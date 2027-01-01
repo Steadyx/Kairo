@@ -306,12 +306,16 @@ private fun LazyListScope.readerBlockItems(
                             onFocusBounds = { onFocusBounds(block.key, it.translate(0f, headerHeight())) },
                         ),
                     )
-                is ReaderImageBlock ->
+                is ReaderImageBlock -> {
                     InlineImageBlock(
                         imagePath = block.imagePath,
                         imageSize = block.imageSize,
                         onOpen = actions.onOpenFullScreenImage,
+                        description = block.figure?.alt,
                     )
+                    block.figure?.let { ArticleCaption(it.caption, state.fontSizeSp) }
+                }
+                is ReaderSupplementBlock -> ArticleSupplementContent(block.content, state.fontSizeSp)
             }
         }
     }

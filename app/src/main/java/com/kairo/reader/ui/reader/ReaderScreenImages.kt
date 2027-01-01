@@ -110,6 +110,7 @@ internal fun InlineImageBlock(
     imagePath: String,
     imageSize: ReaderImageSize?,
     onOpen: (String) -> Unit,
+    description: String? = null,
 ) {
     val context = LocalContext.current
     val file = remember(imagePath) { resolveImageFile(context, imagePath) }
@@ -122,7 +123,7 @@ internal fun InlineImageBlock(
                 .crossfade(false)
                 .build()
         }
-    val illustrationDescription = stringResource(R.string.content_desc_illustration)
+    val illustrationDescription = description?.takeIf { it.isNotBlank() } ?: stringResource(R.string.content_desc_illustration)
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val availableWidth = maxWidth

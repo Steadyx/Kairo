@@ -59,7 +59,8 @@ internal fun Modifier.readerPageGestures(
 
             while (tracking) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId }
-                if (!state.isPageGestureEnabled()) {
+                // A nested table or code sample can claim the drag before the page sees it.
+                if (!state.isPageGestureEnabled() || (change?.pressed == true && change.isConsumed)) {
                     gestureCancelled = true
                     tracking = false
                 } else if (change == null || !change.pressed) {
