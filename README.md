@@ -54,6 +54,15 @@ The result is an Android reader that sits somewhere between an ebook app, a spee
 - Long-press passage selection with highlight, note, and search actions
 - Full-text search within the current book with previous and next match navigation
 
+### Web articles and saved HTML
+
+- Share a link with Kairo or import an HTML file. Use the contents button beside the title to jump between sections.
+- Tap an underlined citation or abbreviation to read its source or definition. Expand tables, code, and reading lists in Reader. RSVP skips these blocks and the citation markers.
+- Turn on **Pause at figures** in RSVP quick settings to see illustrations and captions during that session.
+- Import the same link or unchanged HTML file again and choose **Refresh** to update an existing copy. Kairo keeps the original if it cannot confidently match your reading position, bookmarks, or highlights.
+
+Kairo saves supported illustrations for offline reading during import. Web imports can fetch images from the same site and, for Wikipedia, Wikimedia. Saved HTML files use embedded images only. Captions or alternative text can still appear when an image is unavailable.
+
 ### RSVP
 
 - Clean full-screen RSVP playback with minimal interface clutter
