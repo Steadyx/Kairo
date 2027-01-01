@@ -19,18 +19,18 @@ internal fun resolveRsvpParagraph(tokens: List<Token>, focusIndex: Int): RsvpPar
     var startIndex = safeIndex
     var words = 0
     while (startIndex > 0 && words < PARAGRAPH_PREVIEW_WINDOW_WORDS) {
-        val prevType = tokens[startIndex - 1].type
-        if (prevType == TokenType.PARAGRAPH_BREAK || prevType == TokenType.PAGE_BREAK) break
-        if (prevType == TokenType.WORD) words++
+        val previous = tokens[startIndex - 1]
+        if (previous.endsContextFor(tokens[safeIndex])) break
+        if (previous.type == TokenType.WORD) words++
         startIndex -= 1
     }
 
     var endExclusive = safeIndex
     words = 0
     while (endExclusive < tokens.size && words <= PARAGRAPH_PREVIEW_WINDOW_WORDS) {
-        val type = tokens[endExclusive].type
-        if (type == TokenType.PARAGRAPH_BREAK || type == TokenType.PAGE_BREAK) break
-        if (type == TokenType.WORD) words++
+        val next = tokens[endExclusive]
+        if (next.endsContextFor(tokens[safeIndex])) break
+        if (next.type == TokenType.WORD) words++
         endExclusive += 1
     }
 

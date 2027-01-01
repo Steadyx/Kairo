@@ -158,7 +158,7 @@ private fun resolveNearbyWordRange(
     var seenBefore = 0
     while (start > 0 && seenBefore < wordsBefore) {
         val candidate = tokens[start - 1]
-        if (candidate.isParagraphBoundary() || candidate.isClausePunctuation()) break
+        if (candidate.endsContextFor(tokens[focusIndex]) || candidate.isClausePunctuation()) break
         start -= 1
         if (candidate.type == TokenType.WORD) {
             seenBefore += 1
@@ -170,7 +170,7 @@ private fun resolveNearbyWordRange(
     var seenAfter = 0
     while (endExclusive < tokens.size && seenAfter < wordsAfter) {
         val candidate = tokens[endExclusive]
-        if (candidate.isParagraphBoundary()) break
+        if (candidate.endsContextFor(tokens[focusIndex])) break
         if (candidate.type == TokenType.WORD && isClauseBoundary(endExclusive)) break
         endExclusive += 1
         if (candidate.isClausePunctuation()) break
@@ -189,7 +189,7 @@ private fun resolveClauseRange(
     var start = focusIndex
     while (start > 0 && wordCount <= CONTEXT_MAX_CLAUSE_WORDS && !isClauseBoundary(start)) {
         val candidate = tokens[start - 1]
-        if (candidate.isParagraphBoundary() || candidate.isClausePunctuation()) break
+        if (candidate.endsContextFor(tokens[focusIndex]) || candidate.isClausePunctuation()) break
         start -= 1
         if (candidate.type == TokenType.WORD) wordCount++
     }
@@ -197,7 +197,7 @@ private fun resolveClauseRange(
     var endExclusive = focusIndex + 1
     while (endExclusive < tokens.size && wordCount <= CONTEXT_MAX_CLAUSE_WORDS) {
         val candidate = tokens[endExclusive]
-        if (candidate.isParagraphBoundary()) break
+        if (candidate.endsContextFor(tokens[focusIndex])) break
         if (candidate.type == TokenType.WORD) {
             if (isClauseBoundary(endExclusive)) break
             wordCount++
@@ -227,7 +227,7 @@ private fun resolveTickerRange(
     var previousWords = 0
     while (start > 0) {
         val candidate = tokens[start - 1]
-        if (candidate.isParagraphBoundary()) break
+        if (candidate.endsContextFor(tokens[focusIndex])) break
         if (candidate.type == TokenType.WORD && previousWords >= CONTEXT_TICKER_PREVIOUS_WORDS) {
             break
         }
@@ -239,7 +239,7 @@ private fun resolveTickerRange(
     var upcomingWords = 0
     while (endExclusive < tokens.size) {
         val candidate = tokens[endExclusive]
-        if (candidate.isParagraphBoundary()) break
+        if (candidate.endsContextFor(tokens[focusIndex])) break
         if (candidate.type == TokenType.WORD && upcomingWords >= CONTEXT_TICKER_UPCOMING_WORDS) {
             break
         }
@@ -437,6 +437,8 @@ private fun findWordAtOrAfter(tokens: List<Token>, startIndex: Int): Int {
     }
     return -1
 }
+
+internal fun Token.endsContextFor(focus: Token): Boolean = isParagraphBoundary() || asideId != focus.asideId
 
 private fun Token.isParagraphBoundary(): Boolean =
     type == TokenType.PARAGRAPH_BREAK || type == TokenType.PAGE_BREAK

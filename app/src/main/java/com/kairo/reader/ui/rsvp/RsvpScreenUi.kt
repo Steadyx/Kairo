@@ -278,6 +278,7 @@ private fun RsvpFocusWord(
     RsvpContextStage(
         verticalBias = runtime.currentVerticalBias,
         controlsHeightPx = controlsHeightPx,
+        inAside = contextVisible && frame.tokens.any { it.asideId != 0 },
         pausedContext = {
             if (contextVisible && !runtime.isPlaying && content != null) {
                 RsvpPausedPhrase(content.pausedPhrase, runtime.currentFontSizeSp, runtime.currentFontFamily, runtime.currentFontWeight)
