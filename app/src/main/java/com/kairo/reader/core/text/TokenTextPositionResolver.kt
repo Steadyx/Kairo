@@ -16,6 +16,7 @@ object TokenTextPositionResolver {
         plainText: String,
         tokens: List<Token>,
         characterOffsets: List<Int>,
+        snapToWord: Boolean = true,
     ): Map<Int, Int> {
         if (characterOffsets.isEmpty()) return emptyMap()
         val firstWord = tokens.nearestWordIndex(0)
@@ -37,7 +38,7 @@ object TokenTextPositionResolver {
             val end = source.offsets[searchFrom - 1]
             while (positions.size < targets.size && targets[positions.size] <= end) {
                 val target = targets[positions.size]
-                positions[target] = tokens.nearestWordIndex(index)
+                positions[target] = if (snapToWord) tokens.nearestWordIndex(index) else index
             }
             if (token.type == TokenType.WORD) lastWordIndex = index
             if (positions.size == targets.size) return positions

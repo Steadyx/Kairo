@@ -1,10 +1,15 @@
 package com.kairo.reader.core.tokenization
 
+import com.kairo.reader.core.model.SourceReference
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
+import com.kairo.reader.core.text.TokenTextPositionResolver
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.TextNode
+
+internal const val REFERENCE_LABEL = "data-kairo-ref"
+internal const val REFERENCE_TEXT = "data-kairo-note"
 
 /** Optional source metadata. Never guess an occurrence when HTML and reading text disagree. */
 internal object HtmlSourceMarkup {
@@ -17,11 +22,12 @@ internal object HtmlSourceMarkup {
     ): List<Token> {
         if (tokens.isEmpty()) return tokens
         val hasEmphasis = EMPHASIS_TAG.containsMatchIn(html)
-        if (!hasEmphasis && !html.mayContainAside()) return tokens
+        val hasReferences = html.contains(REFERENCE_LABEL)
+        if (!hasReferences && !hasEmphasis && !html.mayContainAside()) return tokens
         val body = Jsoup.parse(html).body()
         body.select("script, style, noscript, title, template").remove()
         val asides = body.outermostAsides()
-        if (!hasEmphasis && asides.isEmpty()) return tokens
+        if (!hasReferences && !hasEmphasis && asides.isEmpty()) return tokens
         // Jsoup adds a space at inline images, whereas the book parsers ignore their tags.
         body.select("img, image, svg").filterNot(Element::hasText).forEach { it.remove() }
         body.getAllElements().filter { element ->
@@ -36,9 +42,41 @@ internal object HtmlSourceMarkup {
         if (body.text().any { it == START || it == END }) return tokens
         // EPUB can retain hidden footnote bodies in the chapter's reading text.
         val annotated = applyAsides(tokens, body, asides, normalizeText, tokenizeInlineText)
-        if (!hasEmphasis) return annotated
         if (annotated === tokens) body.select("[hidden], [aria-hidden=true]").remove()
-        return applyEmphasis(annotated, body, normalizeText, tokenizeInlineText)
+        val referenced = if (hasReferences) applyReferences(annotated, body) else annotated
+        if (!hasEmphasis) return referenced
+        return applyEmphasis(referenced, body, normalizeText, tokenizeInlineText)
+    }
+
+    private fun applyReferences(tokens: List<Token>, body: Element): List<Token> {
+        val markers = body.select("sup[$REFERENCE_LABEL]:empty")
+        if (markers.isEmpty()) return tokens
+        markers.forEach { it.appendText(START.toString()) }
+        val marked = body.text()
+        markers.forEach { it.remove() }
+        val offsets = mutableListOf<Int>()
+        val text = buildString(marked.length) {
+            var previous = 0
+            marked.forEach { char ->
+                if (char == START) {
+                    offsets += previous
+                } else {
+                    if (!char.isWhitespace()) previous = length
+                    append(char)
+                }
+            }
+        }
+        if (offsets.size != markers.size) return tokens
+        // A citation after a full stop belongs to that punctuation, never the next sentence.
+        val indices = TokenTextPositionResolver.resolveTokenIndices(text, tokens, offsets, snapToWord = false)
+        val references = mutableMapOf<Int, MutableList<SourceReference>>()
+        markers.forEachIndexed { index, marker ->
+            val position = indices.getValue(offsets[index])
+            references.getOrPut(position) { mutableListOf() } += SourceReference(marker.attr(REFERENCE_LABEL), marker.attr(REFERENCE_TEXT))
+        }
+        val result = tokens.toMutableList()
+        references.forEach { (position, notes) -> result[position] = tokens[position].copy(references = notes) }
+        return result
     }
 
     private fun applyAsides(

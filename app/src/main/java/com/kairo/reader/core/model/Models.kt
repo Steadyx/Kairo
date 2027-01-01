@@ -115,6 +115,9 @@ data class LinkedAside(val marker: String, val text: String, val tokens: List<To
     }
 }
 
+/** An imported source marker shown in Reader without adding words or pauses to playback. */
+data class SourceReference(val label: String, val text: String)
+
 data class Token(
     val text: String,
     val type: TokenType,
@@ -138,6 +141,7 @@ data class Token(
     /** Chapter-local source block, shared by all paragraphs of an aside. Zero is ordinary prose. */
     val asideId: Int = 0,
     val linkedAside: LinkedAside? = null,
+    val references: List<SourceReference> = emptyList(),
 ) {
     val isNonBreakingPunctuation: Boolean
         get() = punctuationRole != null && punctuationRole != PunctuationRole.SEPARATOR
