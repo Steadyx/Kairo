@@ -70,7 +70,9 @@ class TokenRepositoryImpl(private val bookRepository: BookRepository, private va
                     val bookId = BookId(key.bookId)
                     val source = chapter ?: bookRepository.getChapter(bookId, key.chapterIndex)
                     val tokens = withContext(tokenizationDispatcher) {
-                        TokenizerRegistry.resolve(key.languageTag).tokenize(source)
+                        TokenizerRegistry.resolve(key.languageTag).tokenizeWithLinkedAsides(source) { index ->
+                            bookRepository.getChapter(bookId, index)
+                        }
                     }
                     if (isCurrentGeneration(bookId, generation)) {
                         updateChapterWordCount(bookId, key.chapterIndex, tokens)
