@@ -454,6 +454,7 @@ fun ReaderScreen(
                     onNext = navigationState.onNextPage,
                     onOpenLibrary = onOpenLibrary,
                     onShowMenu = { showReaderMenu = !showReaderMenu },
+                    onShowContents = { showChapterList.value = true },
                     onToggleDetails = { showReaderDetails = !showReaderDetails },
                 ),
             )
