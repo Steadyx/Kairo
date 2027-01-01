@@ -4,12 +4,17 @@ import android.content.Context
 import android.content.res.Resources
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
@@ -77,6 +82,22 @@ internal fun rememberImportCoordinator(
         viewModel(factory = ImportCoordinatorViewModel.factory(container))
     val importState by importViewModel.state.collectAsState()
     val openBookLabel = stringResource(R.string.action_open_book)
+
+    importViewModel.pendingArticle?.let { result ->
+        AlertDialog(
+            onDismissRequest = { importViewModel.pendingArticle = null },
+            title = { Text(stringResource(R.string.article_refresh_title)) },
+            text = { Text(stringResource(R.string.article_refresh_message, result.book.title)) },
+            confirmButton = {
+                TextButton(onClick = { importViewModel.resolveArticle(refresh = true) }) {
+                    Text(stringResource(R.string.article_refresh))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { importViewModel.resolveArticle(refresh = false) }) { Text(openBookLabel) }
+            },
+        )
+    }
 
     LaunchedEffect(importViewModel, navController, messageController, openBookLabel) {
         importViewModel.events.collectLatest { event ->
@@ -165,6 +186,23 @@ internal class ImportCoordinatorViewModel(
     private val _events = Channel<ImportCoordinatorEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    var pendingArticle by mutableStateOf<BookImportResult?>(null)
+
+    fun resolveArticle(refresh: Boolean) {
+        val article = pendingArticle ?: return
+        pendingArticle = null
+        if (refresh) {
+            handleImport(
+                article.book.title,
+                openReaderOnSuccess = true,
+                refreshing = true,
+                importBook = requireNotNull(article.refreshArticle),
+            )
+        } else {
+            emitEvent(ImportCoordinatorEvent.OpenReader(article.book.id.value))
+        }
+    }
+
     fun importFile(uri: Uri): Boolean =
         handleImport {
             val displayName = lookupFileName(uri)
@@ -186,9 +224,11 @@ internal class ImportCoordinatorViewModel(
     private fun handleImport(
         displayName: String? = null,
         openReaderOnSuccess: Boolean = false,
+        refreshing: Boolean = false,
         importBook: suspend () -> BookImportResult,
     ): Boolean {
         if (_state.value.isImporting) return false
+        pendingArticle = null
         _state.value =
             ImportUiState(
                 isImporting = true,
@@ -204,6 +244,10 @@ internal class ImportCoordinatorViewModel(
             val resources = ContextCompat.getContextForLanguage(container).resources
             result.onSuccess { importResult ->
                 val book = importResult.book
+                if (importResult.refreshArticle != null) {
+                    pendingArticle = importResult
+                    return@onSuccess
+                }
                 if (importResult.alreadyImported) {
                     val message = resources.getString(R.string.toast_import_duplicate_detail, book.title)
                     if (openReaderOnSuccess) {
@@ -211,7 +255,7 @@ internal class ImportCoordinatorViewModel(
                     } else {
                         emitEvent(ImportCoordinatorEvent.OpenReader(book.id.value, prompt = message))
                     }
-                } else {
+                } else if (!refreshing) {
                     val chapterCount = book.chapters.count { it.isLinear }
                     val message =
                         resources.getQuantityString(
@@ -227,7 +271,11 @@ internal class ImportCoordinatorViewModel(
             result.onFailure { error ->
                 emitEvent(
                     ImportCoordinatorEvent.UserMessage(
-                        resolveImportFailureMessage(resources, error),
+                        if (refreshing) {
+                            resources.getString(R.string.article_refresh_failed)
+                        } else {
+                            resolveImportFailureMessage(resources, error)
+                        },
                         SnackbarDuration.Long,
                     )
                 )

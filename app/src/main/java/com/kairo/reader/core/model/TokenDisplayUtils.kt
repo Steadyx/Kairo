@@ -45,7 +45,9 @@ fun shouldInsertSpaceBeforeToken(
     prevToken: Token?,
     tokenIndexInParagraph: Int,
 ): Boolean {
-    if (tokenIndexInParagraph == 0 || prevToken?.punctuationRole == PunctuationRole.JOINER) return false
+    if (tokenIndexInParagraph == 0) return false
+    token.article?.separator?.let { return it.isNotEmpty() }
+    if (prevToken?.punctuationRole == PunctuationRole.JOINER) return false
 
     val isClosing = token.isPunctuationIn(closingPunctuationCharsForDisplay)
     val prevWasOpening = prevToken?.isPunctuationIn(openingPunctuationCharsForDisplay) == true
@@ -73,7 +75,7 @@ fun joinTokensForDisplay(tokens: List<Token>): String {
         }
 
         if (shouldInsertSpaceBeforeToken(token, prevNonBreakToken, paragraphIndex)) {
-            builder.append(' ')
+            builder.append(token.article?.separator ?: " ")
         }
         builder.append(token.text)
         prevNonBreakToken = token

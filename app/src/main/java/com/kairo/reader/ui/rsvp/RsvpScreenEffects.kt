@@ -198,6 +198,7 @@ internal fun RsvpPlaybackLoopEffect(
         if (hasConsumedLoadedFrames(runtime, frames)) return@LaunchedEffect
         if (runtime.frameIndex >= frames.size) return@LaunchedEffect
         val frame = frames[runtime.frameIndex]
+        if (pauseAtArticleFigure(context, frame)) return@LaunchedEffect
         val tempoScale = latestTempoScale
         val config = latestConfig
         val effectiveTempoMs =

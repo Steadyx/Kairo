@@ -14,6 +14,7 @@ import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.tokenization.CHAPTER_WORD_COUNT_VERSION
 import com.kairo.reader.core.tokenization.needsChapterWordCountRepair
 import com.kairo.reader.data.library.LibraryRepositoryImpl
+import com.kairo.reader.data.local.BookmarkEntity
 import com.kairo.reader.data.local.KairoDatabase
 import com.kairo.reader.data.local.ReadingPositionEntity
 import com.kairo.reader.data.local.SavedAnnotationEntity
@@ -27,6 +28,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.io.encoding.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -62,8 +64,7 @@ class ImportMaintenanceDeviceTest {
         database = Room.inMemoryDatabaseBuilder(target, KairoDatabase::class.java).build()
         val dispatchers = DefaultDispatcherProvider()
         repository = BookRepositoryImpl(
-            database.bookDao(),
-            database.epubNavigationDao(),
+            database,
             listOf(EpubBookParser(dispatchers), TextFileBookParser(dispatchers)),
             WebArticleExtractor(dispatchers),
             fixtureContext,
@@ -202,6 +203,108 @@ class ImportMaintenanceDeviceTest {
         file.writeText("Chapter One\n\nA different edition.")
         assertFalse(library.import(uri).alreadyImported)
         assertEquals(2, library.observeLibrary().first().size)
+    }
+
+    @Test
+    fun articleRefreshRepairsLegacyReadingPositionsAndKeepsNotesAndIllustrations() = runBlocking {
+        val dispatchers = DefaultDispatcherProvider()
+        val cache = TokenRepositoryImpl(repository, dispatchers)
+        val library = LibraryRepositoryImpl(
+            repository, database, database.bookDao(), database.readingPositionDao(),
+            database.bookmarkDao(), database.savedAnnotationDao(), database.readingSessionDao(),
+            invalidateBookCaches = cache::invalidateBook, invalidateAllCaches = cache::clearCache,
+            appContext = fixtureContext, dispatcherProvider = dispatchers,
+        )
+        val bitmap = Bitmap.createBitmap(40, 32, Bitmap.Config.ARGB_8888)
+        val image = ByteArrayOutputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            Base64.encode(it.toByteArray())
+        }
+        bitmap.recycle()
+        val file = File(directory, "article.html")
+        file.writeText(
+            """<title>Article</title><h2>Start</h2><p>Intro.<sup class="reference">[2]</sup> Reliable words here.</p>
+                <figure><img src="data:image/png;base64,$image"><figcaption>Diagram</figcaption></figure>
+                <h2>End</h2><p>Final paragraph.</p>"""
+        )
+        val uri = Uri.fromFile(file)
+        val original = library.import(uri).book
+        val id = original.id.value
+        val stored = requireNotNull(database.bookDao().getBook(id))
+        val legacy = Chapter(0, "Article", "", "Start\n\nIntro.[2] Reliable words here.\n\nEnd\n\nFinal paragraph.")
+        database.bookDao().insertBook(stored, listOf(legacy.toEntity(original.id)), emptyList())
+        database.bookDao().setCompleted(id, true)
+        val old = cache.getTokens(original.id, 0)
+        val start = old.indexOfFirst { it.text == "Reliable" }
+        val position = ReadingPositionEntity(id, 0, start, rsvpResumeCursor = 42)
+        val bookmark = BookmarkEntity("bookmark", id, 0, start, "Reliable words", 1)
+        val note = SavedAnnotationEntity("note", id, 0, start, start + 1, "Reliable words", "Keep this", "BLUE", "NOTE", 1, 1)
+        database.readingPositionDao().savePosition(position)
+        database.bookmarkDao().upsert(bookmark)
+        assertTrue(database.savedAnnotationDao().upsert(note))
+        val duplicate = library.import(uri)
+        assertTrue(duplicate.alreadyImported)
+        assertEquals(legacy.plainText, repository.getChapter(original.id, 0).plainText)
+        val refreshed = requireNotNull(duplicate.refreshArticle).invoke()
+        assertEquals(original.id, refreshed.book.id)
+        assertTrue(refreshed.book.isCompleted)
+        assertEquals(2, repository.getBook(original.id).tableOfContents.size)
+        val chapter = repository.getChapter(original.id, 0)
+        val assets = File(directory, chapter.imagePaths.single())
+        assertTrue(assets.isFile)
+        assertEquals(40, BitmapFactory.decodeFile(assets.absolutePath).width)
+        val fresh = cache.getTokens(original.id, 0)
+        val newStart = fresh.indexOfFirst { it.text == "Reliable" }
+        assertTrue(newStart in 1 until start)
+        assertEquals(listOf("2"), fresh.flatMap { it.references }.map { it.label })
+        assertEquals(position.copy(tokenIndex = newStart, wordIndex = 3), database.readingPositionDao().getPosition(id))
+        assertEquals(bookmark.copy(tokenIndex = newStart), database.bookmarkDao().getForBook(id).single())
+        assertEquals(
+            note.copy(startTokenIndex = newStart, endTokenIndex = newStart + 1),
+            database.savedAnnotationDao().getForBook(id).single()
+        )
+        assertEquals(1, library.observeLibrary().first().size)
+        library.delete(id)
+        assertFalse(assets.exists())
+    }
+
+    @Test
+    fun refreshRejectsRemovedHighlightsAndChangedFilesWithoutEditingTheBook() = runBlocking {
+        val file = File(directory, "safe.html").apply { writeText("<p>Replacement article.</p>") }
+        val uri = Uri.fromFile(file)
+        val id = repository.importBook(uri).book.id
+        val book = requireNotNull(database.bookDao().getBook(id.value))
+        val old = Chapter(0, "Original", "", "Disappeared passage.")
+        database.bookDao().insertBook(book, listOf(old.toEntity(id)), emptyList())
+        val note = SavedAnnotationEntity("note", id.value, 0, 0, 1, "Disappeared passage", "Important", "BLUE", "NOTE", 1, 1)
+        assertTrue(database.savedAnnotationDao().upsert(note))
+        val refresh = requireNotNull(repository.importBook(uri).refreshArticle)
+        assertTrue(runCatching { refresh() }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(note, database.savedAnnotationDao().getForBook(id.value).single())
+        assertEquals(old, repository.getChapter(id, 0))
+        database.savedAnnotationDao().delete(note.id)
+        file.writeText("<p>Different content from the original file.</p>")
+        assertTrue(runCatching { refresh() }.exceptionOrNull() is IllegalArgumentException)
+        assertEquals(old, repository.getChapter(id, 0))
+        assertEquals(book, database.bookDao().getBook(id.value))
+    }
+
+    @Test
+    fun aConcurrentBookmarkChangeAbortsRefresh() = runBlocking {
+        val file = File(directory, "article.html").apply { writeText("<p>Original article.</p>") }
+        val original = repository.importBook(Uri.fromFile(file)).book
+        val id = original.id.value
+        val expected = requireNotNull(database.bookDao().getBook(id))
+        val added = BookmarkEntity("new", id, 0, 0, "Original", 1)
+        val attempt = runCatching {
+            database.refreshArticle(fixtureContext, expected) {
+                database.bookmarkDao().upsert(added)
+                original.copy(title = "Changed")
+            }
+        }
+        assertTrue(attempt.exceptionOrNull() is IllegalStateException)
+        assertEquals(expected, database.bookDao().getBook(id))
+        assertEquals(added, database.bookmarkDao().getForBook(id).single())
     }
 
     @Test

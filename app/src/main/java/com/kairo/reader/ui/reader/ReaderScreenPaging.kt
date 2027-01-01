@@ -97,6 +97,7 @@ private fun sliceTextBlocksForPage(
 
                 sliced.add(ReaderParagraphBlock(slicedParagraph))
             }
+            is ReaderSupplementBlock -> if (block.anchorTokenIndex in pageStart..pageEnd) sliced.add(block)
             is ReaderImageBlock -> {
                 if (isImageAnchoredToPage(block, pageStart, pageEnd)) {
                     sliced.add(block)

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -64,8 +65,10 @@ internal fun ChapterImages(
     onImageOpen: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val images = rememberLazyListState()
     LazyRow(
-        modifier = Modifier.fillMaxWidth(),
+        state = images,
+        modifier = Modifier.fillMaxWidth().readerHorizontalContent(images),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items = imagePaths, key = { it }) { relativePath ->
@@ -110,6 +113,7 @@ internal fun InlineImageBlock(
     imagePath: String,
     imageSize: ReaderImageSize?,
     onOpen: (String) -> Unit,
+    description: String? = null,
 ) {
     val context = LocalContext.current
     val file = remember(imagePath) { resolveImageFile(context, imagePath) }
@@ -122,7 +126,7 @@ internal fun InlineImageBlock(
                 .crossfade(false)
                 .build()
         }
-    val illustrationDescription = stringResource(R.string.content_desc_illustration)
+    val illustrationDescription = description?.takeIf { it.isNotBlank() } ?: stringResource(R.string.content_desc_illustration)
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val availableWidth = maxWidth

@@ -1,12 +1,19 @@
 package com.kairo.reader.ui.reader
 
 import android.os.SystemClock
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import kotlin.math.abs
@@ -35,13 +42,46 @@ internal data class ReaderGestureActions(
     val onSwipePreviewChange: (ReaderSwipeDirection?, Float) -> Unit,
 )
 
-internal fun Modifier.readerPageGestures(
+private val LocalReaderTouch = staticCompositionLocalOf<ReaderTouch?> { null }
+
+// The page resets this on the initial down pass. A scrollable child claims it on the main pass.
+private class ReaderTouch {
+    var inHorizontalScroll = false
+}
+
+@Composable
+internal fun Modifier.readerHorizontalContent(scroll: ScrollableState): Modifier {
+    val touch = LocalReaderTouch.current ?: return this
+    return pointerInput(touch, scroll) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            touch.inHorizontalScroll = scroll.canScrollForward || scroll.canScrollBackward
+        }
+    }
+}
+
+@Composable
+internal fun ReaderPageSurface(
+    modifier: Modifier,
     state: ReaderGestureState,
     actions: ReaderGestureActions,
+    content: @Composable () -> Unit,
+) {
+    val touch = remember { ReaderTouch() }
+    CompositionLocalProvider(LocalReaderTouch provides touch) {
+        Box(modifier.readerPageGestures(state, actions, touch)) { content() }
+    }
+}
+
+private fun Modifier.readerPageGestures(
+    state: ReaderGestureState,
+    actions: ReaderGestureActions,
+    touch: ReaderTouch,
 ): Modifier =
     pointerInput(state.listStateKey, state.invertedScroll, state.chapterIndex) {
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            touch.inHorizontalScroll = false
             if (!state.isPageGestureEnabled()) return@awaitEachGesture
             val pointerId = down.id
             actions.onSwipePreviewChange(null, 0f)
@@ -58,8 +98,9 @@ internal fun Modifier.readerPageGestures(
             tracker.addPosition(SystemClock.uptimeMillis(), down.position)
 
             while (tracking) {
-                val change = awaitPointerEvent().changes.firstOrNull { it.id == pointerId }
-                if (!state.isPageGestureEnabled()) {
+                // Claim horizontal motion before vertical drift can start the enclosing list.
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == pointerId }
+                if (!state.isPageGestureEnabled() || (change?.pressed == true && change.isConsumed)) {
                     gestureCancelled = true
                     tracking = false
                 } else if (change == null || !change.pressed) {
@@ -81,14 +122,19 @@ internal fun Modifier.readerPageGestures(
 
                     if (axisResolved) {
                         when (axis) {
-                            Axis.Horizontal ->
+                            Axis.Horizontal -> {
+                                if (touch.inHorizontalScroll) return@awaitEachGesture
+                                change.consume()
                                 actions.onSwipePreviewChange(
                                     totalX.toSwipeDirection(),
                                     (abs(totalX) / swipeThreshold).coerceIn(0f, 1f),
                                 )
+                            }
                             Axis.Vertical -> {
                                 actions.onSwipePreviewChange(null, 0f)
                                 if (state.invertedScroll) {
+                                    awaitPointerEvent(PointerEventPass.Main)
+                                    if (change.isConsumed) return@awaitEachGesture
                                     tracker.addPosition(SystemClock.uptimeMillis(), change.position)
                                     state.invertedScrollCommands.tryEmit(InvertedScrollCommand.Drag(dy))
                                 } else {

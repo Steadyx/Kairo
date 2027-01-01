@@ -130,6 +130,7 @@ internal fun RsvpPlaybackSurface(
                 )
             }
         }
+        if (runtime.pendingFigureIndex >= 0) RsvpArticleFigures(context)
         RsvpProgressBar(context)
         RsvpTopBar(
             context = context,
@@ -275,7 +276,17 @@ private fun RsvpFocusWord(
 
     val content = rememberRsvpReadingContext(context, frame)
     val contextVisible = !runtime.showQuickSettings && !runtime.isPositioningMode && !runtime.isExiting
+    val article = frame.tokens.firstOrNull { it.article != null }?.article
+    val heading = (article?.heading ?: 0) > 0
+    val label = when {
+        !contextVisible -> null
+        heading -> stringResource(R.string.article_heading)
+        article?.quotation == true -> stringResource(R.string.article_quotation)
+        article?.marker != null -> "${article.marker} ${stringResource(R.string.article_list_item)}"
+        else -> null
+    }
     RsvpContextStage(
+        articleLabel = label,
         verticalBias = runtime.currentVerticalBias,
         controlsHeightPx = controlsHeightPx,
         inAside = contextVisible && frame.tokens.any { it.asideId != 0 },
@@ -289,7 +300,7 @@ private fun RsvpFocusWord(
             tokens = frame.tokens,
             contextCues = if (contextVisible && runtime.isPlaying) content?.precedingCues.orEmpty() else emptyList(),
             followingContextCues = if (contextVisible && runtime.isPlaying) content?.followingCues.orEmpty() else emptyList(),
-            typography = typography,
+            typography = if (heading) typography.copy(fontWeight = FontWeight.Bold) else typography,
             colors = colors,
             layout =
             OrpTextLayout(

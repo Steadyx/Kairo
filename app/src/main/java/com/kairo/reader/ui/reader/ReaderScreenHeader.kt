@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Home
@@ -68,6 +69,7 @@ internal data class ReaderHeaderActions(
     val onNext: () -> Unit,
     val onOpenLibrary: () -> Unit,
     val onShowMenu: () -> Unit,
+    val onShowContents: () -> Unit,
     val onToggleDetails: () -> Unit,
 )
 
@@ -123,14 +125,14 @@ private fun ReaderHeaderTopRow(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth < 480.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ReaderHeaderTitle(state)
+                ReaderHeaderTitle(state, actions)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     ReaderHeaderActionButtons(state, actions, 48.dp)
                 }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(modifier = Modifier.weight(1f)) { ReaderHeaderTitle(state) }
+                Box(modifier = Modifier.weight(1f)) { ReaderHeaderTitle(state, actions) }
                 ReaderHeaderActionButtons(state, actions, 48.dp)
             }
         }
@@ -138,7 +140,21 @@ private fun ReaderHeaderTopRow(
 }
 
 @Composable
-private fun ReaderHeaderTitle(state: ReaderHeaderState) {
+private fun ReaderHeaderTitle(state: ReaderHeaderState, actions: ReaderHeaderActions) {
+    if (state.book.chapters.size == 1 && state.book.tableOfContents.size > 1) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { ReaderTitleText(state) }
+            IconButton(onClick = actions.onShowContents) {
+                Icon(Icons.AutoMirrored.Filled.List, contentDescription = stringResource(R.string.reader_toc_title))
+            }
+        }
+    } else {
+        ReaderTitleText(state)
+    }
+}
+
+@Composable
+private fun ReaderTitleText(state: ReaderHeaderState) {
     val compressedChrome = state.compactMode || state.landscapeCompact
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
@@ -148,9 +164,11 @@ private fun ReaderHeaderTitle(state: ReaderHeaderState) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        val subtitle = state.tableOfContentsLabel ?: state.chapterTitle
+            ?: stringResource(R.string.reader_chapter_title, state.chapterIndex + 1)
+        if (state.book.chapters.size == 1 && subtitle == state.book.title) return@Column
         Text(
-            text = state.tableOfContentsLabel ?: state.chapterTitle
-                ?: stringResource(R.string.reader_chapter_title, state.chapterIndex + 1),
+            text = subtitle,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

@@ -5,11 +5,11 @@ import com.kairo.reader.core.language.LanguageFamilyClassifier
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.countWords
 
-fun usesCjkWordSegmentation(languageTag: String?): Boolean =
-    LanguageFamilyClassifier.classify(languageTag).family == LanguageFamily.CJK
+internal fun Chapter.requiresTokenizedWordCount(languageTag: String?): Boolean =
+    htmlContent.startsWith(ARTICLE_PREFIX) || LanguageFamilyClassifier.classify(languageTag).family == LanguageFamily.CJK
 
 fun countChapterWords(chapter: Chapter, languageTag: String?): Int =
-    if (usesCjkWordSegmentation(languageTag)) {
+    if (chapter.requiresTokenizedWordCount(languageTag)) {
         countWords(TokenizerRegistry.resolve(languageTag).tokenize(chapter))
     } else {
         countWords(chapter.plainText)
@@ -20,4 +20,4 @@ const val CHAPTER_WORD_COUNT_VERSION = 1
 
 fun needsChapterWordCountRepair(chapter: Chapter, languageTag: String?): Boolean =
     chapter.wordCountVersion < CHAPTER_WORD_COUNT_VERSION &&
-        (chapter.wordCount <= 0 || usesCjkWordSegmentation(languageTag))
+        (chapter.wordCount <= 0 || chapter.requiresTokenizedWordCount(languageTag))

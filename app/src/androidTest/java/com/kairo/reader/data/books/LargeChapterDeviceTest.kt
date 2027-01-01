@@ -27,8 +27,7 @@ class LargeChapterDeviceTest {
         try {
             val dispatchers = DefaultDispatcherProvider()
             val repository = BookRepositoryImpl(
-                database.bookDao(),
-                database.epubNavigationDao(),
+                database,
                 listOf(TextFileBookParser(dispatchers)),
                 WebArticleExtractor(dispatchers),
                 context,

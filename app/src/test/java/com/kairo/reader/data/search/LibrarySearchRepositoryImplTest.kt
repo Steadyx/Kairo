@@ -388,6 +388,8 @@ private class FakeSavedAnnotationDao(private val search: suspend () -> List<Save
 
     override fun observeForBook(bookId: String): Flow<List<SavedAnnotationEntity>> = emptyFlow()
 
+    override suspend fun getForBook(bookId: String): List<SavedAnnotationEntity> = emptyList()
+
     override fun observeWithBook(): Flow<List<SavedAnnotationWithBookEntity>> = emptyFlow()
 
     override suspend fun searchWithBook(

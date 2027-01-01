@@ -49,6 +49,7 @@ internal fun RsvpContextStage(
     modifier: Modifier = Modifier,
     controlsHeightPx: Int = 0,
     inAside: Boolean = false,
+    articleLabel: String? = null,
     pausedContext: @Composable () -> Unit = {},
     focus: @Composable () -> Unit,
 ) {
@@ -59,7 +60,11 @@ internal fun RsvpContextStage(
             Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp).clipToBounds().testTag("rsvp-paused-context")) {
                 pausedContext()
             }
-            if (inAside) RsvpAsideLabel()
+            if (inAside) {
+                RsvpContextLabel(stringResource(R.string.reader_aside))
+            } else if (articleLabel != null) {
+                RsvpContextLabel(articleLabel)
+            }
         },
     ) { measurables, constraints ->
         val focusRow = measurables[0].measure(constraints.copy(minHeight = 0))
@@ -96,11 +101,11 @@ internal fun RsvpContextStage(
 }
 
 @Composable
-private fun RsvpAsideLabel() {
+private fun RsvpContextLabel(label: String) {
     val accent = readingColor(MaterialTheme.colorScheme.primary)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.width(24.dp), color = accent)
-        Text(stringResource(R.string.reader_aside), color = accent, style = MaterialTheme.typography.labelLarge)
+        Text(label, color = accent, style = MaterialTheme.typography.labelLarge)
         HorizontalDivider(Modifier.width(24.dp), color = accent)
     }
 }

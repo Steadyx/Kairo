@@ -1,6 +1,8 @@
 package com.kairo.reader.ui.reader
 
+import com.kairo.reader.core.model.ArticleSupplement
 import com.kairo.reader.core.model.MAX_READER_CHAPTER_LOCAL_IMAGE_CANDIDATES
+import com.kairo.reader.core.tokenization.ARTICLE_PREFIX
 import com.kairo.reader.core.tokenization.mayContainAside
 import com.kairo.reader.core.tokenization.outermostAsides
 import java.util.Locale
@@ -23,6 +25,7 @@ internal fun buildReaderBlocks(
     paragraphs: List<Paragraph>,
     imagePaths: List<String>,
 ): List<ReaderBlock> {
+    if (htmlContent.startsWith(ARTICLE_PREFIX)) return articleReaderBlocks(paragraphs)
     // Only <img> and SVG <image> can interrupt the already tokenized paragraphs.
     if (imagePaths.isEmpty() && !htmlContent.contains("<im", ignoreCase = true)) {
         return paragraphs.map(::ReaderParagraphBlock)
@@ -73,6 +76,32 @@ internal fun buildReaderBlocks(
     }
 
     return blocks
+}
+
+private fun articleReaderBlocks(paragraphs: List<Paragraph>): List<ReaderBlock> = buildList {
+    var imageIndex = 0
+    fun addExtra(extra: ArticleSupplement, anchor: Int) {
+        if (extra is ArticleSupplement.Figure && extra.path != null) {
+            enforceReaderChapterImageLimit(++imageIndex)
+            add(ReaderImageBlock(extra.path, imageIndex - 1, anchor, figure = extra))
+        } else {
+            add(ReaderSupplementBlock(extra, anchor, "supplement_${anchor}_$size"))
+        }
+    }
+    for (paragraph in paragraphs) {
+        paragraph.tokens.first().article?.before?.forEach { addExtra(it, paragraph.startIndex) }
+        add(ReaderParagraphBlock(paragraph))
+        paragraph.tokens.last().article?.after?.forEach { addExtra(it, paragraph.startIndex + paragraph.tokens.lastIndex) }
+    }
+    val notes = paragraphs.asSequence().flatMap { it.tokens }.flatMap { it.references }
+        .filter { it.text.isNotBlank() && (it.label.all(Char::isDigit) || it.label.length == 1) }
+        .distinct()
+        .map { "[${it.label}] ${it.text}" }
+        .toList()
+    if (notes.isNotEmpty()) {
+        val last = paragraphs.last()
+        addExtra(ArticleSupplement.Section("", notes), last.startIndex + last.tokens.lastIndex)
+    }
 }
 
 private fun resolveImageAnchorTokenIndex(

@@ -1,6 +1,7 @@
 package com.kairo.reader.data.books
 
 import com.kairo.reader.core.model.BookId
+import com.kairo.reader.core.tokenization.ARTICLE_PREFIX
 import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -79,7 +80,7 @@ class TextFileParserEngineTest {
         ).chapters.single()
 
         assertEquals("First paragraph.\n\nSecond paragraph.", chapter.plainText)
-        assertEquals("<p>First paragraph.</p>\n<p>Second paragraph.</p>", chapter.htmlContent)
+        assertEquals(ARTICLE_PREFIX + "<p>First paragraph.</p><p>Second paragraph.</p>", chapter.htmlContent)
     }
 
     @Test

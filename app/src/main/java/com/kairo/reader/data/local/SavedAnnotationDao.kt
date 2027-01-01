@@ -38,6 +38,9 @@ interface SavedAnnotationDao {
     @Query("SELECT * FROM saved_annotations WHERE bookId = :bookId ORDER BY updatedAt DESC")
     fun observeForBook(bookId: String): Flow<List<SavedAnnotationEntity>>
 
+    @Query("SELECT * FROM saved_annotations WHERE bookId = :bookId ORDER BY updatedAt DESC")
+    suspend fun getForBook(bookId: String): List<SavedAnnotationEntity>
+
     @Query(SAVED_ANNOTATIONS_WITH_BOOK_QUERY)
     fun observeWithBook(): Flow<List<SavedAnnotationWithBookEntity>>
 

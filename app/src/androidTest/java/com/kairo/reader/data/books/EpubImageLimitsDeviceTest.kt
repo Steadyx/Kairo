@@ -40,8 +40,7 @@ class EpubImageLimitsDeviceTest {
             // Each image stays below the individual limit, but together exceed the 25 MiB budget.
             val oversized = createEpub(directory, "oversized", List(5) { 5 * 1024 * 1024 } + 1)
             val repository = BookRepositoryImpl(
-                database.bookDao(),
-                database.epubNavigationDao(),
+                database,
                 listOf(parser),
                 WebArticleExtractor(dispatchers),
                 context,

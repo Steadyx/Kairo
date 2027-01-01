@@ -3,13 +3,18 @@ package com.kairo.reader.core.tokenization.rtl
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.withoutInlinePhysicalPageBreaks
+import com.kairo.reader.core.tokenization.ARTICLE_PREFIX
 import com.kairo.reader.core.tokenization.ChapterTokenizer
 import com.kairo.reader.core.tokenization.HtmlSourceMarkup
+import com.kairo.reader.core.tokenization.tokenizeArticle
 
 class RtlTokenizer(config: RtlSegmenterConfig = RtlSegmenterConfig(),) : ChapterTokenizer {
     private val segmenter = RtlSegmenter(config)
 
     override fun tokenize(chapter: Chapter): List<Token> {
+        if (chapter.htmlContent.startsWith(ARTICLE_PREFIX)) {
+            return tokenizeArticle(chapter) { segmenter.tokenizeParagraph(RtlTextNormalizer.normalizeInlineText(it)) }
+        }
         val cleanedText =
             if (RtlTextNormalizer.shouldStripPageNumbers(chapter.htmlContent)) {
                 RtlTextNormalizer.stripStandalonePageNumbers(

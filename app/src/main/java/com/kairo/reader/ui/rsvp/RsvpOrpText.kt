@@ -118,7 +118,7 @@ private fun appendWord(
     state: OrpTextBuildState,
     builder: StringBuilder,
 ) {
-    if (state.needsSpace) builder.append(' ')
+    if (state.needsSpace && token.article?.separator != "") builder.append(' ')
     val start = builder.length
     builder.append(token.text)
     val endExclusive = builder.length

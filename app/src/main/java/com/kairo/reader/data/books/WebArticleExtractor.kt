@@ -3,9 +3,6 @@ package com.kairo.reader.data.books
 import com.kairo.reader.core.dispatchers.DispatcherProvider
 import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.BookId
-import com.kairo.reader.core.model.Chapter
-import com.kairo.reader.core.model.countWords
-import com.kairo.reader.core.tokenization.isBookAside
 import java.io.IOException
 import java.net.URI
 import kotlinx.coroutines.withContext
@@ -13,18 +10,16 @@ import org.jsoup.Connection
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
-import org.jsoup.nodes.Node
-import org.jsoup.nodes.TextNode
-import org.jsoup.select.NodeVisitor
 
 class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
     suspend fun extract(
         normalizedUrl: String,
         bookId: BookId,
+        saveImage: (String) -> String? = { null },
     ): Book =
         withContext(dispatcherProvider.io) {
             val document = fetchDocument(normalizedUrl)
-            parseDocumentOrNull(document, normalizedUrl, bookId)?.let { return@withContext it }
+            parseDocumentOrNull(document, normalizedUrl, bookId, saveImage)?.let { return@withContext it }
 
             document
                 .fallbackArticleUrls(normalizedUrl)
@@ -34,7 +29,7 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
                             normalizedUrl = fallbackUrl,
                             profiles = FALLBACK_REQUEST_PROFILES,
                         ) ?: return@forEach
-                    parseDocumentOrNull(fallbackDocument, fallbackUrl, bookId)?.let {
+                    parseDocumentOrNull(fallbackDocument, fallbackUrl, bookId, saveImage)?.let {
                         return@withContext it
                     }
                 }
@@ -57,14 +52,17 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         var lastError: IOException? = null
         profiles.forEach { profile ->
             try {
-                return Jsoup
+                val response = Jsoup
                     .connect(normalizedUrl)
                     .userAgent(profile.userAgent)
                     .timeout(profile.timeoutMs)
                     .maxBodySize(MAX_BODY_SIZE_BYTES)
                     .followRedirects(true)
                     .applyHeaders(profile.headers)
-                    .get()
+                    .execute()
+                    .readFully()
+                if (response.isTruncated) throw IOException("Article exceeds the import size limit.")
+                return response.parse()
             } catch (error: IOException) {
                 lastError = error
             }
@@ -92,11 +90,13 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         document: Document,
         normalizedUrl: String,
         bookId: BookId,
+        saveImage: (String) -> String? = { null },
     ): Book? {
         val host = WebArticleUrl.displayHost(normalizedUrl)
         val title = document.articleTitle(host)
         val author = document.articleAuthor() ?: host
         val languageTag = document.selectFirst("html")?.attr("lang")?.takeIf { it.isNotBlank() }
+        document.body().prepareArticleMarkup()
         document.select(REMOVABLE_SELECTOR).remove()
 
         document.select("aside, [role=complementary]").filter { aside ->
@@ -106,26 +106,8 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         }.forEach { it.remove() }
 
         val blocks = document.readableBlocks().stripLeadingDuplicateTitle(title)
-        val plainText = blocks.joinToString("\n\n") { it.text }
-        if (plainText.length < MIN_ARTICLE_CHARS) return null
-
-        val htmlContent = blocks.toSimpleHtml()
-        return Book(
-            id = bookId,
-            title = title,
-            authors = listOf(author),
-            languageTag = languageTag,
-            chapters =
-            listOf(
-                Chapter(
-                    index = 0,
-                    title = title,
-                    htmlContent = htmlContent,
-                    plainText = plainText,
-                    wordCount = countWords(plainText),
-                ),
-            ),
-        )
+        if (blocks.articleLength() < MIN_ARTICLE_CHARS) return null
+        return blocks.articleBook(bookId, title, listOf(author), languageTag, saveImage)
     }
 
     private fun Document.fallbackArticleUrls(normalizedUrl: String): List<String> {
@@ -191,8 +173,6 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
             }
             .firstOrNull()
 
-    private data class ArticleBlock(val text: String, val aside: Element? = null)
-
     private fun List<ArticleBlock>.articleLength(): Int = sumOf { it.text.length } + lastIndex.coerceAtLeast(0) * "\n\n".length
 
     private fun Document.readableBlocks(): List<ArticleBlock> {
@@ -211,17 +191,18 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
             candidate.tagName().equals("article", ignoreCase = true) &&
                 (main == null || candidate.parents().contains(main))
         }
-        val best = articleCandidates.maxByOrNull { it.readabilityScore() }
+        val best = selectFirst("body > .mw-parser-output")
+            ?: articleCandidates.maxByOrNull { it.readabilityScore() }
             ?: main
             ?: candidates.maxByOrNull { it.readabilityScore() }
             ?: body()
-        val extracted = best.extractBlockText()
+        val extracted = best.articleBlocks()
         if (extracted.articleLength() >= MIN_ARTICLE_CHARS) return extracted
 
         return body()
-            .extractBlockText()
+            .articleBlocks()
             .takeIf { blocks -> blocks.articleLength() >= MIN_ARTICLE_CHARS }
-            ?: listOf(ArticleBlock(body().text().normalizeText()))
+            ?: body().articleBlocks(includeLooseText = true)
     }
 
     private fun Element.isRelatedContent(): Boolean =
@@ -238,53 +219,14 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         return paragraphLength + paragraphCount * PARAGRAPH_SCORE + headingBonus - linkLength
     }
 
-    private fun Element.extractBlockText(): List<ArticleBlock> {
-        val blocks = mutableListOf<ArticleBlock>()
-        var aside: Element? = null
-        val text = StringBuilder()
-        var blockDepth = 0
-        fun flush() {
-            val clean = text.toString().normalizeText()
-            if (clean.isNotBlank()) blocks += ArticleBlock(clean, aside)
-            text.clear()
-        }
-        traverse(object : NodeVisitor {
-            override fun head(node: Node, depth: Int) {
-                if (node is Element && (node.normalName() in BLOCK_TAGS || node.isBookAside())) {
-                    flush()
-                    if (aside == null && node.isBookAside()) aside = node
-                    blockDepth += 1
-                }
-                if (blockDepth > 0) {
-                    if (node is TextNode) text.append(node.wholeText)
-                    if (node is Element && (node.tagName() == "br" || node.isBlock)) text.append(' ')
-                }
-            }
-
-            override fun tail(node: Node, depth: Int) {
-                if (node is Element && (node.normalName() in BLOCK_TAGS || node.isBookAside())) {
-                    flush()
-                    if (node === aside) aside = null
-                    blockDepth -= 1
-                } else if (blockDepth > 0 && node is Element && node.isBlock) {
-                    text.append(' ')
-                }
-            }
-        })
-        return blocks
-    }
-
-    private fun List<ArticleBlock>.toSimpleHtml(): String = buildString {
-        this@toSimpleHtml.forEachIndexed { index, block ->
-            if (index > 0) append('\n')
-            if (block.aside != null && block.aside !== this@toSimpleHtml.getOrNull(index - 1)?.aside) append("<aside>")
-            append("<p>${block.text.escapeHtml()}</p>")
-            if (block.aside != null && block.aside !== this@toSimpleHtml.getOrNull(index + 1)?.aside) append("</aside>")
-        }
-    }
-
     private fun List<ArticleBlock>.stripLeadingDuplicateTitle(title: String): List<ArticleBlock> =
-        if (firstOrNull()?.text.equals(title.normalizeText(), ignoreCase = true)) drop(1) else this
+        indexOfFirst { it.text.isNotBlank() }.let { first ->
+            if (first >= 0 && this[first].text.equals(title.normalizeText(), ignoreCase = true)) {
+                filterIndexed { index, _ -> index != first }
+            } else {
+                this
+            }
+        }
 
     private fun String.normalizeText(): String =
         replace(NBSP, ' ')
@@ -300,12 +242,6 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
                 .trim()
         }
     }
-
-    private fun String.escapeHtml(): String =
-        replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;")
 
     private companion object {
         private const val KAIRO_USER_AGENT =
@@ -326,14 +262,13 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         private val PROMOTION_CLASS = Regex("(?:^|[-_])(ad|ads|advert|promo|newsletter|subscribe)(?:$|[-_])", RegexOption.IGNORE_CASE)
         private val TITLE_SEPARATORS = listOf("|", "-", "–", "—")
         private const val REMOVABLE_SELECTOR =
-            "script, style, noscript, svg, canvas, iframe, nav, form, button, " +
+            "canvas, nav, " +
                 "header, footer, dialog, [role=banner], [role=navigation]"
         private const val CANDIDATE_SELECTOR =
             "article, main, [role=main], [class*=article], [class*=post], " +
                 "[class*=entry-content], [class*=story], [class*=content], body"
         private const val MAIN_CANDIDATE_SELECTOR = "main, [role=main]"
         private val RELATED_CONTENT_CLASS = Regex("(?:^|[-_])(related|recommended|recommendations)(?:$|[-_])", RegexOption.IGNORE_CASE)
-        private val BLOCK_TAGS = setOf("h1", "h2", "h3", "p", "li", "blockquote", "pre")
         private val REQUEST_PROFILES =
             listOf(
                 RequestProfile(

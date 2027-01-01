@@ -49,6 +49,7 @@ internal object BookImportFormats {
             "kairo_mobi_assets",
             "kairo_fb2_assets",
             "kairo_docx_assets",
+            ARTICLE_ASSETS,
         )
 
     fun extensionsForDisplayName(displayName: String?): List<String> {

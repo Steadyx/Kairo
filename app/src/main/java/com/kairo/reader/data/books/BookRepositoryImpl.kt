@@ -13,11 +13,10 @@ import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.countWords
 import com.kairo.reader.core.tokenization.CHAPTER_WORD_COUNT_VERSION
 import com.kairo.reader.core.tokenization.countChapterWords
-import com.kairo.reader.core.tokenization.usesCjkWordSegmentation
-import com.kairo.reader.data.local.BookDao
+import com.kairo.reader.core.tokenization.requiresTokenizedWordCount
 import com.kairo.reader.data.local.BookEntity
 import com.kairo.reader.data.local.EpubChapterCoordinate
-import com.kairo.reader.data.local.EpubNavigationDao
+import com.kairo.reader.data.local.KairoDatabase
 import com.kairo.reader.data.local.toDomain
 import com.kairo.reader.data.local.toEntity
 import com.kairo.reader.data.local.withBoundedMetadata
@@ -33,13 +32,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 class BookRepositoryImpl(
-    private val bookDao: BookDao,
-    private val epubNavigationDao: EpubNavigationDao,
+    private val database: KairoDatabase,
     private val parsers: List<BookParser>,
     private val webArticleExtractor: WebArticleExtractor,
     private val appContext: android.content.Context,
     private val dispatcherProvider: DispatcherProvider,
 ) : BookRepository {
+    private val bookDao = database.bookDao()
+    private val epubNavigationDao = database.epubNavigationDao()
+
     // Mutex to prevent concurrent import operations which can crash the app
     private val importMutex = Mutex()
     private val epubRepairPreferences = appContext.getSharedPreferences(EPUB_REPAIR_PREFERENCES, Context.MODE_PRIVATE)
@@ -74,6 +75,17 @@ class BookRepositoryImpl(
                         bookDao.getBookByImportFingerprint(fingerprint)
                     }
                 if (existingByFingerprint != null) {
+                    if (extension in BookImportFormats.html.extensions) {
+                        return@withLock existingArticle(existingByFingerprint) { bookId ->
+                            val staged = requireNotNull(stageImportSource(uri, extension, sourceDisplayName))
+                            try {
+                                require(staged.sourceFingerprint == sourceFingerprint)
+                                parser.parse(appContext, staged.parseUri, bookId, staged.sourceDisplayName)
+                            } finally {
+                                staged.deleteTempFile()
+                            }
+                        }
+                    }
                     val linearityRepaired =
                         if (extension in BookImportFormats.epub.extensions &&
                             !epubRepairPreferences.getBoolean(existingByFingerprint.id, false)
@@ -274,24 +286,34 @@ class BookRepositoryImpl(
                 ?.let { parser -> parser to extension }
         }
 
+    private suspend fun existingArticle(existing: BookEntity, load: suspend (BookId) -> Book): BookImportResult =
+        existingBookImportResult(existing, includeChapterContent = false).copy(
+            refreshArticle = {
+                importMutex.withLock {
+                    database.refreshArticle(appContext, existing) { prepareBook(load(BookId(existing.id))) }
+                }
+            },
+        )
+
     override suspend fun importUrl(rawUrl: String): BookImportResult =
         importMutex.withLock {
             val normalizedUrl = WebArticleUrl.normalize(rawUrl)
             val sourceFingerprint = ImportFingerprint.webUrlFingerprint(normalizedUrl)
             bookDao.getBookByImportFingerprint(sourceFingerprint)?.let { existing ->
-                return@withLock BookImportResult(
-                    book =
-                    existing.toDomain(
-                        chapters = bookDao.getChapters(existing.id),
-                        tableOfContentsEntries = bookDao.getTableOfContentsEntries(existing.id),
-                    ),
-                    alreadyImported = true,
-                )
+                return@withLock existingArticle(existing) { id ->
+                    webArticleExtractor.extract(normalizedUrl, id, ArticleImages(appContext, id, normalizedUrl)::save)
+                }
             }
 
             val bookId = ImportFingerprint.bookIdForFingerprint(sourceFingerprint)
-            val parsedBook = webArticleExtractor.extract(normalizedUrl, bookId)
-            return@withLock persistImportedBook(parsedBook, sourceFingerprint)
+            var completed = false
+            try {
+                val images = ArticleImages(appContext, bookId, normalizedUrl)
+                val parsedBook = webArticleExtractor.extract(normalizedUrl, bookId, images::save)
+                persistImportedBook(parsedBook, sourceFingerprint).also { completed = true }
+            } finally {
+                if (!completed) deleteBookAssets(bookId.value)
+            }
         }
 
     override suspend fun importText(request: TextImportRequest): BookImportResult =
@@ -448,31 +470,34 @@ class BookRepositoryImpl(
         return null
     }
 
+    private fun prepareBook(parsedBook: Book): Book {
+        requireReadableImportContent(parsedBook)
+        val resolvedLanguageTag = BookLanguageResolver.resolve(parsedBook)
+        return parsedBook.copy(
+            languageTag = resolvedLanguageTag,
+            coverImage = CoverImageOptimizer.optimize(parsedBook.coverImage),
+            chapters =
+            parsedBook.chapters.map { chapter ->
+                if (chapter.wordCount > 0 && !chapter.requiresTokenizedWordCount(resolvedLanguageTag)) {
+                    chapter.copy(wordCountVersion = CHAPTER_WORD_COUNT_VERSION)
+                } else if (chapter.plainText.length <= MAX_WORD_COUNT_CHARS) {
+                    chapter.copy(
+                        wordCount = countChapterWords(chapter, resolvedLanguageTag),
+                        wordCountVersion = CHAPTER_WORD_COUNT_VERSION,
+                    )
+                } else {
+                    // Defer heavy word counts for very large chapters.
+                    chapter.copy(wordCount = 0, wordCountVersion = 0)
+                }
+            },
+        ).withBoundedMetadata()
+    }
+
     private suspend fun persistImportedBook(
         parsedBook: Book,
         sourceFingerprint: String?,
     ): BookImportResult {
-        requireReadableImportContent(parsedBook)
-        val resolvedLanguageTag = BookLanguageResolver.resolve(parsedBook)
-        val book =
-            parsedBook.copy(
-                languageTag = resolvedLanguageTag,
-                coverImage = CoverImageOptimizer.optimize(parsedBook.coverImage),
-                chapters =
-                parsedBook.chapters.map { chapter ->
-                    if (chapter.wordCount > 0 && !usesCjkWordSegmentation(resolvedLanguageTag)) {
-                        chapter.copy(wordCountVersion = CHAPTER_WORD_COUNT_VERSION)
-                    } else if (chapter.plainText.length <= MAX_WORD_COUNT_CHARS) {
-                        chapter.copy(
-                            wordCount = countChapterWords(chapter, resolvedLanguageTag),
-                            wordCountVersion = CHAPTER_WORD_COUNT_VERSION,
-                        )
-                    } else {
-                        // Defer heavy word counts for very large chapters.
-                        chapter.copy(wordCount = 0, wordCountVersion = 0)
-                    }
-                },
-            ).withBoundedMetadata()
+        val book = prepareBook(parsedBook)
         findExistingDuplicate(
             parsedBook = book,
             sourceFingerprint = sourceFingerprint,

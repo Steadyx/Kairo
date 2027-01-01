@@ -1,5 +1,6 @@
 package com.kairo.reader.ui.reader
 
+import com.kairo.reader.core.model.ArticleSupplement
 import com.kairo.reader.core.model.LibrarySearchResult
 import com.kairo.reader.core.model.Token
 
@@ -76,6 +77,11 @@ data class ReaderImageBlock(
     val anchorTokenIndex: Int? = null,
     val imageSize: ReaderImageSize? = null,
     override val asideId: Int = 0,
+    val figure: ArticleSupplement.Figure? = null,
 ) : ReaderBlock {
     override val key: String = "image_${index}_$imagePath"
+}
+
+data class ReaderSupplementBlock(val content: ArticleSupplement, val anchorTokenIndex: Int, override val key: String,) : ReaderBlock {
+    override val asideId: Int = 0
 }

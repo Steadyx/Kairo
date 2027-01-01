@@ -45,6 +45,8 @@ internal enum class RsvpDragAxis { NONE, HORIZONTAL, VERTICAL }
 internal class RsvpRuntimeState(
     private val onPlaybackStateChanged: (isPlaying: Boolean, completed: Boolean) -> Unit = { _, _ -> },
     controlsState: MutableState<Boolean> = mutableStateOf(false),
+    figurePauseState: MutableState<Boolean> = mutableStateOf(false),
+    figureIndexState: MutableState<Int> = mutableIntStateOf(-1),
     private val monotonicTimeMs: () -> Long = { System.nanoTime() / NANOS_PER_MILLISECOND },
 ) {
     var currentTempoMsPerWord by mutableLongStateOf(0L)
@@ -105,6 +107,9 @@ internal class RsvpRuntimeState(
             playbackCompleted = value
             onPlaybackStateChanged(playbackIsPlaying, playbackCompleted)
         }
+    var pauseOnFigures by figurePauseState
+    var pendingFigureIndex by figureIndexState
+    var lastFigureIndex = -1
     var showControls by controlsState
     var showQuickSettings by mutableStateOf(false)
     val controlsVisible: Boolean get() = showControls && !showQuickSettings
