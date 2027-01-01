@@ -266,7 +266,8 @@ private class Fb2MarkupRenderer(private val resolveImage: (String) -> String?,) 
             "emphasis" -> "em"
             "strong", "code", "sup", "sub" -> name
             "strikethrough" -> "s"
-            "section", "epigraph", "poem", "stanza", "cite", "annotation" -> "section"
+            "annotation", "aside" -> "aside"
+            "section", "epigraph", "poem", "stanza", "cite" -> "section"
             else -> return renderChildren(element, imagePaths, text)
         }
         val block = EpubMarkupInspector.isBlockElement(tag)

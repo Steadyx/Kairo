@@ -11,6 +11,19 @@ import org.junit.Test
 
 class DocxParserEngineTest {
     @Test
+    fun explicitSidebarStyleSurvivesImport() {
+        val document = """
+            <w:document xmlns:w="word"><w:body>
+              <w:p><w:pPr><w:pStyle w:val="SidebarText"/></w:pPr><w:r><w:t>Sidebar</w:t></w:r></w:p>
+              <w:p><w:r><w:t>Text</w:t></w:r></w:p>
+            </w:body></w:document>
+        """.trimIndent()
+        val chapter = DocxParserEngine.parse(request(imageDocx(document))).chapters.single()
+        assertEquals("Sidebar\n\nText", chapter.plainText)
+        assertTrue(chapter.htmlContent.contains("<aside>Sidebar</aside>"))
+    }
+
+    @Test
     fun parseKeepsPlainAndFormattedParagraphsConsistent() {
         val document = """
             <w:document xmlns:w="word"><w:body>
