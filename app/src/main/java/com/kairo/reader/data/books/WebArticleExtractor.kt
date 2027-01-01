@@ -5,6 +5,7 @@ import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.BookId
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.countWords
+import com.kairo.reader.core.tokenization.REFERENCE_LABEL
 import com.kairo.reader.core.tokenization.isBookAside
 import java.io.IOException
 import java.net.URI
@@ -97,6 +98,7 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         val title = document.articleTitle(host)
         val author = document.articleAuthor() ?: host
         val languageTag = document.selectFirst("html")?.attr("lang")?.takeIf { it.isNotBlank() }
+        document.body().prepareArticleMarkup()
         document.select(REMOVABLE_SELECTOR).remove()
 
         document.select("aside, [role=complementary]").filter { aside ->
@@ -191,7 +193,7 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
             }
             .firstOrNull()
 
-    private data class ArticleBlock(val text: String, val aside: Element? = null)
+    private data class ArticleBlock(val text: String, val html: String, val aside: Element?)
 
     private fun List<ArticleBlock>.articleLength(): Int = sumOf { it.text.length } + lastIndex.coerceAtLeast(0) * "\n\n".length
 
@@ -211,7 +213,8 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
             candidate.tagName().equals("article", ignoreCase = true) &&
                 (main == null || candidate.parents().contains(main))
         }
-        val best = articleCandidates.maxByOrNull { it.readabilityScore() }
+        val best = selectFirst("body > .mw-parser-output")
+            ?: articleCandidates.maxByOrNull { it.readabilityScore() }
             ?: main
             ?: candidates.maxByOrNull { it.readabilityScore() }
             ?: body()
@@ -221,7 +224,7 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         return body()
             .extractBlockText()
             .takeIf { blocks -> blocks.articleLength() >= MIN_ARTICLE_CHARS }
-            ?: listOf(ArticleBlock(body().text().normalizeText()))
+            ?: body().extractBlockText(includeLooseText = true)
     }
 
     private fun Element.isRelatedContent(): Boolean =
@@ -238,39 +241,52 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         return paragraphLength + paragraphCount * PARAGRAPH_SCORE + headingBonus - linkLength
     }
 
-    private fun Element.extractBlockText(): List<ArticleBlock> {
+    private fun Element.extractBlockText(includeLooseText: Boolean = false): List<ArticleBlock> {
         val blocks = mutableListOf<ArticleBlock>()
         var aside: Element? = null
-        val text = StringBuilder()
-        var blockDepth = 0
+        val stack = mutableListOf<String>()
+        var block = Element("p")
+        var inline = block
         fun flush() {
-            val clean = text.toString().normalizeText()
-            if (clean.isNotBlank()) blocks += ArticleBlock(clean, aside)
-            text.clear()
+            val clean = block.text().normalizeText()
+            if (clean.isNotBlank()) {
+                block.tagName(stack.lastOrNull() ?: "p")
+                blocks += ArticleBlock(clean, block.outerHtml(), aside)
+            }
+            block = Element("p")
+            inline = block
         }
         traverse(object : NodeVisitor {
             override fun head(node: Node, depth: Int) {
                 if (node is Element && (node.normalName() in BLOCK_TAGS || node.isBookAside())) {
                     flush()
                     if (aside == null && node.isBookAside()) aside = node
-                    blockDepth += 1
+                    stack += node.normalName().takeIf { it in BLOCK_TAGS } ?: "p"
                 }
-                if (blockDepth > 0) {
-                    if (node is TextNode) text.append(node.wholeText)
-                    if (node is Element && (node.tagName() == "br" || node.isBlock)) text.append(' ')
+                if (stack.isEmpty() && !includeLooseText) return
+                // Only reconstruct known tags. Never copy publisher attributes or live links.
+                when {
+                    node is TextNode -> inline.appendChild(TextNode(node.wholeText))
+                    node is Element && node.hasAttr(REFERENCE_LABEL) -> inline.appendChild(node.clone())
+                    node is Element && node.normalName() in EMPHASIS_TAGS -> inline = inline.appendElement(node.normalName())
+                    node is Element && (node.normalName() == "br" || node.isBlock) -> inline.appendText(" ")
                 }
             }
 
             override fun tail(node: Node, depth: Int) {
-                if (node is Element && (node.normalName() in BLOCK_TAGS || node.isBookAside())) {
+                if (node !is Element) return
+                if (node.normalName() in BLOCK_TAGS || node.isBookAside()) {
                     flush()
                     if (node === aside) aside = null
-                    blockDepth -= 1
-                } else if (blockDepth > 0 && node is Element && node.isBlock) {
-                    text.append(' ')
+                    stack.removeAt(stack.lastIndex)
+                } else if (node.normalName() in EMPHASIS_TAGS) {
+                    inline = inline.parent() ?: block
+                } else if (node.isBlock) {
+                    inline.appendText(" ")
                 }
             }
         })
+        flush()
         return blocks
     }
 
@@ -278,7 +294,7 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         this@toSimpleHtml.forEachIndexed { index, block ->
             if (index > 0) append('\n')
             if (block.aside != null && block.aside !== this@toSimpleHtml.getOrNull(index - 1)?.aside) append("<aside>")
-            append("<p>${block.text.escapeHtml()}</p>")
+            append(block.html)
             if (block.aside != null && block.aside !== this@toSimpleHtml.getOrNull(index + 1)?.aside) append("</aside>")
         }
     }
@@ -301,12 +317,6 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         }
     }
 
-    private fun String.escapeHtml(): String =
-        replace("&", "&amp;")
-            .replace("<", "&lt;")
-            .replace(">", "&gt;")
-            .replace("\"", "&quot;")
-
     private companion object {
         private const val KAIRO_USER_AGENT =
             "KairoReader/1.0 (+https://kairo.reader; article text extraction)"
@@ -326,14 +336,15 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         private val PROMOTION_CLASS = Regex("(?:^|[-_])(ad|ads|advert|promo|newsletter|subscribe)(?:$|[-_])", RegexOption.IGNORE_CASE)
         private val TITLE_SEPARATORS = listOf("|", "-", "–", "—")
         private const val REMOVABLE_SELECTOR =
-            "script, style, noscript, svg, canvas, iframe, nav, form, button, " +
+            "canvas, nav, " +
                 "header, footer, dialog, [role=banner], [role=navigation]"
         private const val CANDIDATE_SELECTOR =
             "article, main, [role=main], [class*=article], [class*=post], " +
                 "[class*=entry-content], [class*=story], [class*=content], body"
         private const val MAIN_CANDIDATE_SELECTOR = "main, [role=main]"
         private val RELATED_CONTENT_CLASS = Regex("(?:^|[-_])(related|recommended|recommendations)(?:$|[-_])", RegexOption.IGNORE_CASE)
-        private val BLOCK_TAGS = setOf("h1", "h2", "h3", "p", "li", "blockquote", "pre")
+        private val EMPHASIS_TAGS = setOf("em", "strong")
+        private val BLOCK_TAGS = setOf("h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote", "pre", "figcaption", "dt", "dd")
         private val REQUEST_PROFILES =
             listOf(
                 RequestProfile(
