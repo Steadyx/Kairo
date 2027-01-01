@@ -62,8 +62,7 @@ class EpubLinearNavigationDeviceTest {
             }
             val dispatchers = DefaultDispatcherProvider()
             val repository = BookRepositoryImpl(
-                database.bookDao(),
-                database.epubNavigationDao(),
+                database,
                 listOf(EpubBookParser(dispatchers)),
                 WebArticleExtractor(dispatchers),
                 context,

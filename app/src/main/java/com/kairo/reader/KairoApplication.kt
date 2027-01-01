@@ -139,8 +139,7 @@ class KairoApplication : Application() {
 
         bookRepository =
             BookRepositoryImpl(
-                database.bookDao(),
-                database.epubNavigationDao(),
+                database,
                 parsers,
                 WebArticleExtractor(dispatcherProvider),
                 appContext = applicationContext,
