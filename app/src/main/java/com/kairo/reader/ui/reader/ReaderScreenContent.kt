@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -174,7 +174,7 @@ private fun ReaderLoadedContent(
             readerCoverItem(state)
             readerTitlePageItem(state, actions)
             readerHeaderCarouselItem(state, actions)
-            readerBlockItems(state, actions, onFocusBounds)
+            readerBlockItems(state, actions, paragraphSpacing, onFocusBounds)
         }
     }
 }
@@ -274,41 +274,45 @@ private fun rememberFocusScroll(list: LazyListState, focusIndex: Int): (String, 
 private fun LazyListScope.readerBlockItems(
     state: ReaderContentState,
     actions: ReaderContentActions,
+    paragraphSpacing: Dp,
     onFocusBounds: (String, Rect) -> Unit,
 ) {
-    items(items = state.displayBlocks, key = { it.key }) { block ->
-        when (block) {
-            is ReaderParagraphBlock ->
-                ParagraphText(
-                    state =
-                    ParagraphTextState(
-                        paragraph = block.paragraph,
-                        focusIndex = block.paragraph.focusIndexOrNone(state.focusIndex),
-                        fontSizeSp = state.fontSizeSp,
-                        textBrightness = state.textBrightness,
-                        timedReadingMode = state.timedReadingMode,
-                        nonInteractiveChapterLinkTargets = state.nonInteractiveChapterLinkTargets,
-                        savedAnnotations = state.savedAnnotations,
-                        selectionRange = state.selectionRange,
-                        searchMatchRange = state.searchMatchRange,
-                    ),
-                    actions =
-                    ParagraphTextActions(
-                        onFocusChange = actions.onSafeFocusChange,
-                        onStartTimedReading = actions.onStartTimedReadingForToken,
-                        onChapterSelected = actions.onChapterSelected,
-                        onSelectionStart = actions.onSelectionStart,
-                        onSelectionExtend = actions.onSelectionExtend,
-                        onSelectionCancel = actions.onSelectionCancel,
-                        onFocusBounds = { onFocusBounds(block.key, it) },
-                    ),
-                )
-            is ReaderImageBlock ->
-                InlineImageBlock(
-                    imagePath = block.imagePath,
-                    imageSize = block.imageSize,
-                    onOpen = actions.onOpenFullScreenImage,
-                )
+    itemsIndexed(state.displayBlocks, key = { _, block -> block.key }) { index, block ->
+        val previous = state.displayBlocks.getOrNull(index - 1)
+        ReaderAside(block.asideId, previous?.asideId, paragraphSpacing) { headerHeight ->
+            when (block) {
+                is ReaderParagraphBlock ->
+                    ParagraphText(
+                        state =
+                        ParagraphTextState(
+                            paragraph = block.paragraph,
+                            focusIndex = block.paragraph.focusIndexOrNone(state.focusIndex),
+                            fontSizeSp = state.fontSizeSp,
+                            textBrightness = state.textBrightness,
+                            timedReadingMode = state.timedReadingMode,
+                            nonInteractiveChapterLinkTargets = state.nonInteractiveChapterLinkTargets,
+                            savedAnnotations = state.savedAnnotations,
+                            selectionRange = state.selectionRange,
+                            searchMatchRange = state.searchMatchRange,
+                        ),
+                        actions =
+                        ParagraphTextActions(
+                            onFocusChange = actions.onSafeFocusChange,
+                            onStartTimedReading = actions.onStartTimedReadingForToken,
+                            onChapterSelected = actions.onChapterSelected,
+                            onSelectionStart = actions.onSelectionStart,
+                            onSelectionExtend = actions.onSelectionExtend,
+                            onSelectionCancel = actions.onSelectionCancel,
+                            onFocusBounds = { onFocusBounds(block.key, it.translate(0f, headerHeight())) },
+                        ),
+                    )
+                is ReaderImageBlock ->
+                    InlineImageBlock(
+                        imagePath = block.imagePath,
+                        imageSize = block.imageSize,
+                        onOpen = actions.onOpenFullScreenImage,
+                    )
+            }
         }
     }
 }

@@ -621,6 +621,7 @@
     <string name="library_books_filter_empty">没有图书符合此筛选条件。</string>
     <string name="saved_filter_empty">没有已保存项目符合此筛选条件。</string>
     <string name="action_clear_filter">清除筛选</string>
+    <string name="reader_aside">旁注</string>
     <string name="reader_start_selection_action">开始选择文本</string>
     <string name="reader_extend_selection_backward_action">向前扩展选择范围</string>
     <string name="reader_extend_selection_forward_action">向后扩展选择范围</string>

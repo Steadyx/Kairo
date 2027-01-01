@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -73,10 +74,9 @@ internal fun ParagraphText(
 
         )
     val paragraphIndent =
-        remember(fontSizeSp) {
-            ParagraphStyle(
-                textIndent = TextIndent(firstLine = (fontSizeSp * PARAGRAPH_INDENT_FACTOR).sp),
-            )
+        remember(fontSizeSp, paragraph.asideId) {
+            val indent = if (paragraph.asideId == 0) fontSizeSp * PARAGRAPH_INDENT_FACTOR else 0f
+            ParagraphStyle(textIndent = TextIndent(firstLine = indent.sp))
         }
     val protectContrast = LocalProtectReadingContrast.current
     val pageBackground = MaterialTheme.colorScheme.background
@@ -146,6 +146,7 @@ internal fun ParagraphText(
     val startSelectionActionLabel = stringResource(R.string.reader_start_selection_action)
     val extendSelectionBackwardLabel = stringResource(R.string.reader_extend_selection_backward_action)
     val extendSelectionForwardLabel = stringResource(R.string.reader_extend_selection_forward_action)
+    val asideLabel = if (paragraph.asideId != 0) stringResource(R.string.reader_aside) else null
     val cancelSelectionLabel = stringResource(R.string.reader_cancel_selection_action)
 
     Text(
@@ -241,6 +242,7 @@ internal fun ParagraphText(
             .focusable()
             .semantics {
                 role = Role.Button
+                if (asideLabel != null) stateDescription = asideLabel
                 onClick(label = startTimedReadingActionLabel) {
                     if (currentFocusIndex >= 0) {
                         currentActions.onStartTimedReading(currentFocusIndex)

@@ -633,6 +633,7 @@
     <string name="library_books_filter_empty">Ningún libro coincide con este filtro.</string>
     <string name="saved_filter_empty">Ningún elemento guardado coincide con este filtro.</string>
     <string name="action_clear_filter">Borrar filtro</string>
+    <string name="reader_aside">Nota al margen</string>
     <string name="reader_start_selection_action">Iniciar selección de texto</string>
     <string name="reader_extend_selection_backward_action">Ampliar selección hacia atrás</string>
     <string name="reader_extend_selection_forward_action">Ampliar selección hacia delante</string>
