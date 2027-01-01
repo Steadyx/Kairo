@@ -554,7 +554,7 @@ private fun buildInstantFrameSet(
     if (book.tokens.isEmpty()) return null
     val safeIndex = book.tokens.nearestWordIndex(book.startIndex).coerceIn(0, book.tokens.lastIndex)
     val token = book.tokens.getOrNull(safeIndex) ?: return null
-    if (token.type != TokenType.WORD) return null
+    if (token.type != TokenType.WORD || token.linkedAside != null) return null
     val nextWordIndex =
         ((safeIndex + 1)..book.tokens.lastIndex)
             .firstOrNull { index -> book.tokens[index].type == TokenType.WORD }

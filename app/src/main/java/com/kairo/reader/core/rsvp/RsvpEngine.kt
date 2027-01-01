@@ -173,10 +173,19 @@ private fun buildExpandedTokens(
     var index = analysisStartIndex
     while (index < annotated.size) {
         val token = annotated[index]
-        // Older imports can store a bare aside between words without a paragraph token.
-        val previous = lastOrNull()?.token
-        if (previous != null && previous.asideId != token.asideId && !previous.isBreakToken() && !token.isBreakToken()) {
-            add(ExpandedToken(Token("\n", TokenType.PARAGRAPH_BREAK), index, size, 0, 0, originalEndExclusive = index))
+        val note = token.linkedAside
+        if (note != null) {
+            val prefix = note.prefix
+            if (prefix.isNotEmpty()) {
+                val word = token.copy(text = prefix, orpIndex = WordAnalyzer.analyze(prefix).orpIndex, linkedAside = null)
+                addWordParts(word, index, config, languagePolicy)
+            }
+            // Keep each note word resumable inside the original reference, including split words.
+            RsvpPhraseBoundaries.annotate(note.tokens, languagePolicy).forEachIndexed { local, part ->
+                addWordParts(part, index, config, languagePolicy, note.startOf(local))
+            }
+            index++
+            continue
         }
         val end = compactWordEnd(annotated, index, startIndex, config.maxChunkLength)
         if (end > index + 1) {
@@ -187,25 +196,45 @@ private fun buildExpandedTokens(
                 orpIndex = WordAnalyzer.analyze(text).orpIndex,
                 authorEmphasis = parts.any { it.authorEmphasis },
             )
+            addAsideBoundary(word, index)
             add(ExpandedToken(word, index, size, 0, parts.last().text.length, originalEndExclusive = end))
         } else {
-            var sourceCursor = 0
-            for (part in RsvpWordPartSupport.split(token, config, languagePolicy)) {
-                val sourceStart = if (part.text == token.text) {
-                    0
-                } else {
-                    token.text.indexOf(part.text, startIndex = sourceCursor)
-                        .takeIf { it >= 0 } ?: token.text.indexOf(part.text).coerceAtLeast(0)
-                }
-                val sourceEnd = (sourceStart + part.text.length).coerceAtMost(token.text.length)
-                val highlightEnd = part.highlightEndExclusive
-                if (!part.isSubwordChunk || highlightEnd == null || highlightEnd >= part.text.trimEnd('-').length) {
-                    sourceCursor = sourceEnd
-                }
-                add(ExpandedToken(part, index, size, sourceStart, sourceEnd))
-            }
+            addWordParts(token, index, config, languagePolicy)
         }
         index = end
+    }
+}
+
+private fun MutableList<ExpandedToken>.addAsideBoundary(token: Token, index: Int) {
+    // Older imports can store a bare aside between words without a paragraph token.
+    val previous = lastOrNull()?.token
+    if (previous != null && previous.asideId != token.asideId && !previous.isBreakToken() && !token.isBreakToken()) {
+        add(ExpandedToken(Token("\n", TokenType.PARAGRAPH_BREAK), index, size, 0, 0, originalEndExclusive = index))
+    }
+}
+
+private fun MutableList<ExpandedToken>.addWordParts(
+    token: Token,
+    index: Int,
+    config: RsvpConfig,
+    languagePolicy: RsvpLanguagePolicy,
+    offset: Int = 0,
+) {
+    addAsideBoundary(token, index)
+    var sourceCursor = 0
+    for (part in RsvpWordPartSupport.split(token, config, languagePolicy)) {
+        val sourceStart = if (part.text == token.text) {
+            0
+        } else {
+            token.text.indexOf(part.text, startIndex = sourceCursor)
+                .takeIf { it >= 0 } ?: token.text.indexOf(part.text).coerceAtLeast(0)
+        }
+        val sourceEnd = (sourceStart + part.text.length).coerceAtMost(token.text.length)
+        val highlightEnd = part.highlightEndExclusive
+        if (!part.isSubwordChunk || highlightEnd == null || highlightEnd >= part.text.trimEnd('-').length) {
+            sourceCursor = sourceEnd
+        }
+        add(ExpandedToken(part, index, size, offset + sourceStart, offset + sourceEnd))
     }
 }
 
@@ -213,10 +242,10 @@ private fun buildExpandedTokens(
 private fun compactWordEnd(tokens: List<Token>, index: Int, startIndex: Int, maxLength: Int): Int {
     val first = tokens[index]
     var end = index + 1
-    if (first.type != TokenType.WORD) return end
+    if (first.type != TokenType.WORD || first.linkedAside != null) return end
     var length = first.text.length
     while (tokens.getOrNull(end)?.punctuationRole == PunctuationRole.JOINER) {
-        val next = tokens.getOrNull(end + 1) ?: break
+        val next = tokens.getOrNull(end + 1)?.takeIf { it.linkedAside == null } ?: break
         if (next.type != TokenType.WORD ||
             tokens[end].asideId != first.asideId ||
             next.asideId != first.asideId ||
