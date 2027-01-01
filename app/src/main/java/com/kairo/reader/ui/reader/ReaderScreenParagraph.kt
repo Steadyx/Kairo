@@ -1,8 +1,11 @@
 package com.kairo.reader.ui.reader
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +39,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kairo.reader.R
 import com.kairo.reader.core.model.RsvpConfigConstraints
@@ -288,6 +292,19 @@ internal fun ParagraphText(
             visualContent.focusOffset?.let { actions.onFocusBounds(layout.getBoundingBox(it)) }
         },
     )
+    paragraph.tokens.forEachIndexed { index, token ->
+        val note = token.linkedAside ?: return@forEachIndexed
+        Spacer(Modifier.height(8.dp))
+        ReaderAside(note.tokens.first().asideId, null, 0.dp) {
+            Text(
+                text = "${note.marker}. ${note.text}",
+                style = baseStyle,
+                modifier = Modifier.clickable(onClickLabel = startTimedReadingActionLabel) {
+                    actions.onStartTimedReading(paragraph.startIndex + index)
+                },
+            )
+        }
+    }
 }
 
 private fun resolveParagraphFocusIndex(paragraph: Paragraph, focusIndex: Int): Int =

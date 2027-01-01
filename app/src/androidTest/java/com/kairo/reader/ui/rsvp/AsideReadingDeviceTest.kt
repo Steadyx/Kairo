@@ -28,14 +28,18 @@ import com.kairo.reader.core.model.ReaderTheme
 import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.model.RsvpContextAssistMode
 import com.kairo.reader.core.model.TimedReadingMode
+import com.kairo.reader.core.model.Token
+import com.kairo.reader.core.rsvp.ComprehensionRsvpEngine
 import com.kairo.reader.core.tokenization.Tokenizer
 import com.kairo.reader.core.tokenization.TokenizerRegistry
 import com.kairo.reader.data.books.EpubContentRewriter
+import com.kairo.reader.data.token.tokenizeWithLinkedAsides
 import com.kairo.reader.ui.reader.ReaderChapterProcessor
 import com.kairo.reader.ui.reader.ReaderScreen
 import com.kairo.reader.ui.reader.ReaderUiState
 import com.kairo.reader.ui.theme.KairoTheme
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -60,9 +64,9 @@ class AsideReadingDeviceTest {
     private var focus by mutableIntStateOf(0)
     private var launched = -1
 
-    private fun showReader(book: Book) {
+    private fun showReader(book: Book, resolved: List<Token>? = null) {
         val source = book.chapters.single()
-        val words = TokenizerRegistry.resolve(book.languageTag).tokenize(source)
+        val words = resolved ?: TokenizerRegistry.resolve(book.languageTag).tokenize(source)
         val data = requireNotNull(ReaderChapterProcessor().process(source, words, 300))
         rule.setContent {
             KairoTheme(readerTheme = ReaderTheme.LIGHT) {
@@ -94,6 +98,52 @@ class AsideReadingDeviceTest {
                 )
             }
         }
+    }
+
+    private fun linkedEndnote(): Pair<Chapter, List<Token>> {
+        val text = """<p>The light was visible.<sup><a href="kairo://chapter/4#fn5" id="notefn5">1</a></sup></p><p>We sailed on.</p>"""
+        val back = """<p><sup><a href="kairo://chapter/0#notefn5" id="fn5">1</a></sup>Two flashes mark this harbour.</p>"""
+        val source = Chapter(0, null, text, EpubContentRewriter().extractPlainText(text))
+        val words = runBlocking {
+            TokenizerRegistry.resolve("en").tokenizeWithLinkedAsides(source) {
+                Chapter(it, null, back, EpubContentRewriter().extractPlainText(back))
+            }
+        }
+        return source to words
+    }
+
+    @Test
+    fun linkedEndnoteAppearsBelowItsParagraphAndStartsAtTheReference() {
+        val (source, words) = linkedEndnote()
+        showReader(Book(BookId("linked"), "Along the coast", emptyList(), chapters = listOf(source)), words)
+        rule.onNodeWithText(label).assertIsDisplayed()
+        val note = rule.onNodeWithText("1. Two flashes mark this harbour.").assertIsDisplayed()
+        val before = rule.onNodeWithText("The light was visible.1").fetchSemanticsNode().boundsInRoot
+        val after = rule.onNodeWithText("We sailed on.").fetchSemanticsNode().boundsInRoot
+        val bounds = note.fetchSemanticsNode().boundsInRoot
+        assertTrue(before.bottom <= bounds.top && bounds.bottom <= after.top)
+        capture("linked")
+        note.performTouchInput { click() }
+        rule.runOnIdle { assertEquals(words.indexOfFirst { it.linkedAside != null }, launched) }
+    }
+
+    @Test
+    fun linkedEndnoteResumesWithItsOwnWordsAndClearsTheCueOnReturn() {
+        val (_, words) = linkedEndnote()
+        val config = RsvpConfig(enablePhraseChunking = false, startDelayMs = 800L, tempoMsPerWord = 300L)
+        val start = ComprehensionRsvpEngine().generateFrames(words, 0, config).first { frame ->
+            frame.tokens.any { it.text == "flashes" }
+        }
+        val fixture = RsvpDeviceFixture(words, config, start.originalTokenIndex, start.resumeCursor)
+        rule.setContent {
+            KairoTheme(readerTheme = ReaderTheme.DARK) { RsvpScreen(fixture.state, fixture.callbacks, fixture.dependencies) }
+        }
+        val cue = label
+        rule.waitUntil(10_000L) { rule.onAllNodesWithText(cue).fetchSemanticsNodes().isNotEmpty() }
+        capture("linked-rsvp")
+        rule.waitUntil(15_000L) { fixture.consumed.any { it.tokens.any { token -> token.text == "sailed" } } }
+        assertEquals("flashes", fixture.consumed.first { frame -> frame.tokens.any { it.text.isNotBlank() } }.tokens.first().text)
+        rule.onNodeWithText(cue).assertDoesNotExist()
     }
 
     @Test
