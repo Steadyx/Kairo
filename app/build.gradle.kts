@@ -155,6 +155,8 @@ android {
         buildConfig = true
         compose = true
     }
+    // The in-app picker must work offline even when the device uses another language.
+    bundle.language.enableSplit = false
     packaging {
         jniLibs {
             // Kairo uses single-process DataStore, so its multi-process shared counter is unused.

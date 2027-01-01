@@ -237,7 +237,7 @@ class ReaderViewModel(
                 session.cache[chapterIndex] = result
                 target ?: pendingFocus?.let { result.tokens.nearestWordIndex(it) } ?: result.firstWordIndex.coerceAtLeast(0)
             }
-            val error = processed.exceptionOrNull()?.let { it.message?.takeIf(String::isNotBlank) ?: DEFAULT_CHAPTER_LOAD_ERROR }
+            val error = processed.exceptionOrNull()?.let { it.message.orEmpty() }
             _uiState.update {
                 it.copy(
                     isLoading = false,
@@ -470,8 +470,6 @@ class ReaderViewModel(
     }
 
     companion object {
-        private const val DEFAULT_CHAPTER_LOAD_ERROR = "Chapter could not be loaded."
-
         fun factory(
             bookRepository: BookRepository,
             tokenRepository: TokenRepository,

@@ -636,4 +636,7 @@
     <string name="rsvp_word_parts_subtitle">移动高亮，分段显示部分较长的英语单词。额外时间可单独调整。</string>
     <string name="rsvp_reading_support_off">关闭</string>
     <string name="rsvp_reading_support_strong">强</string>
+    <string name="reader_chapter_image_limit">本章图片过多，无法显示。</string>
+    <string name="reader_chapter_retry">请尝试重新打开本书。</string>
+    <string name="import_file_size_limit">文件超过了 %1$d MB 的导入上限。</string>
 </resources>

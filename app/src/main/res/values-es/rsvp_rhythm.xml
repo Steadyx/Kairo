@@ -19,4 +19,5 @@
     <string name="rsvp_rhythm_landings">Finales de frases</string>
     <string name="rsvp_rhythm_variation">Énfasis de palabras</string>
     <string name="rsvp_rhythm_restart">Inicio gradual</string>
+    <string name="rsvp_rhythm_sample">@string/rsvp_rhythm_sample_english</string>
 </resources>

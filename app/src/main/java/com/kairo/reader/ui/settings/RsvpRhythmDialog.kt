@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -46,13 +47,12 @@ import com.kairo.reader.core.model.RsvpFrame
 import com.kairo.reader.core.model.prefersOrpWindowing
 import com.kairo.reader.core.rsvp.ComprehensionRsvpEngine
 import com.kairo.reader.core.rsvp.RsvpGenerationOptions
-import com.kairo.reader.core.rsvp.RsvpLanguagePolicy
 import com.kairo.reader.core.rsvp.RsvpRhythmAspect
 import com.kairo.reader.core.rsvp.RsvpRhythmChoice
 import com.kairo.reader.core.rsvp.applyRsvpRhythmChoices
 import com.kairo.reader.core.rsvp.savedRhythmChoice
 import com.kairo.reader.core.rsvp.scaledFrameDurationMs
-import com.kairo.reader.core.tokenization.Tokenizer
+import com.kairo.reader.core.tokenization.TokenizerRegistry
 import com.kairo.reader.ui.rsvp.DEFAULT_SEPARATION_REFRESH_RATE
 import com.kairo.reader.ui.rsvp.ORP_LOCK_PIVOT_WORDS
 import com.kairo.reader.ui.rsvp.OrpAlignedText
@@ -207,14 +207,15 @@ private fun RsvpRhythmPreview(
     var wordAlpha by remember { mutableFloatStateOf(1f) }
     val refreshRate = LocalView.current.display?.refreshRate ?: DEFAULT_SEPARATION_REFRESH_RATE
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(playing, request, sample, config) {
+    val sampleLanguage = if (LocalConfiguration.current.locales[0].language == "ar") "ar" else "en"
+    LaunchedEffect(playing, request, sample, config, sampleLanguage) {
         if (!playing) return@LaunchedEffect
         frame = null
         failed = false
         try {
             val frames = withContext(Dispatchers.Default) {
-                val tokens = Tokenizer().tokenize(Chapter(0, null, "", sample))
-                ComprehensionRsvpEngine().generateFrames(tokens, 0, config, RsvpGenerationOptions(RsvpLanguagePolicy.ENGLISH))
+                val tokens = TokenizerRegistry.resolve(sampleLanguage).tokenize(Chapter(0, null, "", sample))
+                ComprehensionRsvpEngine().generateFrames(tokens, 0, config, RsvpGenerationOptions.fromLanguageTag(sampleLanguage))
             }
             check(frames.isNotEmpty())
             for ((index, next) in frames.withIndex()) {

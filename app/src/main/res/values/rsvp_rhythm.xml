@@ -19,5 +19,6 @@
     <string name="rsvp_rhythm_landings">Phrase endings</string>
     <string name="rsvp_rhythm_variation">Word emphasis</string>
     <string name="rsvp_rhythm_restart">Restart easing</string>
-    <string name="rsvp_rhythm_sample" translatable="false">The detailed report that the editor revised was accepted. Its main finding was simple, but the evidence needed care. We read the conclusion again before making our decision.</string>
+    <string name="rsvp_rhythm_sample_english" translatable="false">The detailed report that the editor revised was accepted. Its main finding was simple, but the evidence needed care. We read the conclusion again before making our decision.</string>
+    <string name="rsvp_rhythm_sample">@string/rsvp_rhythm_sample_english</string>
 </resources>

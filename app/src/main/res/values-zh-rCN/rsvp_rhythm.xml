@@ -19,4 +19,5 @@
     <string name="rsvp_rhythm_landings">短语结尾</string>
     <string name="rsvp_rhythm_variation">单词重音</string>
     <string name="rsvp_rhythm_restart">恢复阅读时的缓冲</string>
+    <string name="rsvp_rhythm_sample">@string/rsvp_rhythm_sample_english</string>
 </resources>

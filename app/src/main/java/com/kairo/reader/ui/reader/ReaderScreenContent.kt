@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -527,6 +528,11 @@ private fun ReaderErrorState(
     modifier: Modifier,
     message: String,
 ) {
+    val detail = when {
+        message == READER_CHAPTER_IMAGE_LIMIT_MESSAGE -> stringResource(R.string.reader_chapter_image_limit)
+        LocalConfiguration.current.locales[0].language == "ar" || message.isBlank() -> stringResource(R.string.reader_chapter_retry)
+        else -> message
+    }
     Box(
         modifier =
         modifier
@@ -534,7 +540,7 @@ private fun ReaderErrorState(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = stringResource(R.string.reader_chapter_load_failed, message),
+            text = stringResource(R.string.reader_chapter_load_failed, detail),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.error,
         )

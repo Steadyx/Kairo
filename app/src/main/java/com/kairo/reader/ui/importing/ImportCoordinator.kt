@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -19,6 +20,7 @@ import androidx.navigation.NavHostController
 import com.kairo.reader.KairoApplication
 import com.kairo.reader.R
 import com.kairo.reader.data.books.BookImportResult
+import com.kairo.reader.data.books.ImportSourceTooLargeException
 import com.kairo.reader.data.books.SharedTextImport
 import com.kairo.reader.data.books.TextImportRequest
 import com.kairo.reader.data.books.WebArticleUrl
@@ -128,7 +130,7 @@ internal fun rememberImportCoordinator(
                 title =
                 sharedText.title
                     ?.takeIf(String::isNotBlank)
-                    ?: container.getString(R.string.library_text_default_title),
+                    ?: ContextCompat.getString(container, R.string.library_text_default_title),
             )
         val accepted = importViewModel.importText(request)
         if (!accepted) return@LaunchedEffect
@@ -162,8 +164,6 @@ internal class ImportCoordinatorViewModel(
 
     private val _events = Channel<ImportCoordinatorEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
-
-    private val resources: Resources = container.resources
 
     fun importFile(uri: Uri): Boolean =
         handleImport {
@@ -201,6 +201,7 @@ internal class ImportCoordinatorViewModel(
             } finally {
                 _state.value = ImportUiState()
             }
+            val resources = ContextCompat.getContextForLanguage(container).resources
             result.onSuccess { importResult ->
                 val book = importResult.book
                 if (importResult.alreadyImported) {
@@ -302,13 +303,15 @@ internal fun resolveImportFailureMessage(
                     HTTP_TOO_MANY_REQUESTS ->
                         resources.getString(R.string.toast_import_failed_rate_limited)
                     in 500..599 -> resources.getString(R.string.toast_import_failed_server)
-                    else -> resources.getString(R.string.toast_import_failed_detail, root.message)
+                    else -> resources.getString(R.string.toast_import_failed_detail, "HTTP ${root.statusCode}")
                 }
+            is ImportSourceTooLargeException ->
+                resources.getString(R.string.toast_import_failed_detail, resources.getString(R.string.import_file_size_limit, root.maxMiB))
             is UnknownHostException -> resources.getString(R.string.toast_import_failed_network)
             is SocketTimeoutException -> resources.getString(R.string.toast_import_failed_timeout)
             is SSLException -> resources.getString(R.string.toast_import_failed_secure)
             else ->
-                error.message?.let {
+                error.message?.takeUnless { resources.configuration.locales[0].language == "ar" }?.let {
                     resources.getString(R.string.toast_import_failed_detail, it)
                 } ?: resources.getString(R.string.toast_import_failed_unknown)
         }

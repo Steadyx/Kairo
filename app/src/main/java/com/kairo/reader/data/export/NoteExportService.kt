@@ -3,6 +3,7 @@ package com.kairo.reader.data.export
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import com.kairo.reader.R
 import com.kairo.reader.core.dispatchers.DispatcherProvider
 import com.kairo.reader.core.export.NoteExportBusyException
@@ -69,9 +70,6 @@ internal class NoteExportService(
     destinationWriter: NoteExportDestinationWriter? = null,
 ) : NoteExporter {
     private val appContext = context.applicationContext
-    private val localization = AndroidNoteExportLocalization(appContext.resources)
-    private val markdownRenderer = NoteExportMarkdownRenderer(localization)
-    private val pdfRenderer = NoteExportPdfRenderer(appContext, localization)
     private val operationMutex = Mutex()
     private val destinationWriter =
         destinationWriter ?: NoteExportDestinationWriter { source, destination ->
@@ -187,14 +185,15 @@ internal class NoteExportService(
         format: NoteExportFormat,
     ): String {
         val sourceTitle = document.sources.singleOrNull()?.title
+        val context = ContextCompat.getContextForLanguage(appContext)
         val date = SimpleDateFormat(FILE_DATE_PATTERN, Locale.ROOT).format(Date(document.generatedAt))
         return NoteExportFileNames.suggestedFileName(
             scope = document.scope,
             format = format,
             date = date,
             sourceTitle = sourceTitle,
-            allNotesTitle = appContext.getString(R.string.note_export_filename_all),
-            singleNoteLabel = appContext.getString(R.string.note_export_filename_single),
+            allNotesTitle = context.getString(R.string.note_export_filename_all),
+            singleNoteLabel = context.getString(R.string.note_export_filename_single),
         )
     }
 
@@ -203,15 +202,17 @@ internal class NoteExportService(
         format: NoteExportFormat,
         target: File,
     ) {
+        val context = ContextCompat.getContextForLanguage(appContext)
+        val localization = AndroidNoteExportLocalization(context.resources)
         when (format) {
             NoteExportFormat.PDF -> {
                 val job = currentCoroutineContext()
-                pdfRenderer.render(document, target) { job.ensureActive() }
+                NoteExportPdfRenderer(context, localization).render(document, target) { job.ensureActive() }
             }
             NoteExportFormat.MARKDOWN ->
                 FileOutputStream(target).bufferedWriter(Charsets.UTF_8).use { writer ->
                     currentCoroutineContext().ensureActive()
-                    writer.write(markdownRenderer.render(document))
+                    writer.write(NoteExportMarkdownRenderer(localization).render(document))
                     currentCoroutineContext().ensureActive()
                 }
         }

@@ -143,6 +143,8 @@ internal object ImportFingerprint {
 internal class ImportSourceTooLargeException(maxBytes: Long) :
     IllegalArgumentException(
         "File is too large to import (maximum ${maxBytes / SOURCE_BYTES_PER_MEBIBYTE} MB)",
-    )
+    ) {
+    val maxMiB = maxBytes / SOURCE_BYTES_PER_MEBIBYTE
+}
 
 private const val SOURCE_BYTES_PER_MEBIBYTE = 1024L * 1024L

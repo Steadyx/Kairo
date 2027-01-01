@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="rsvp_replay_sentence">إعادة الجملة</string>
+    <string name="rsvp_rhythm_calibration_title">إيقاع القراءة</string>
+    <string name="rsvp_rhythm_subtitle">اضبط الوقفات والتوكيد ثم عاين مقطعًا بالسرعة التي اخترتها.</string>
+    <string name="rsvp_rhythm_instructions">اضغط على «حفظ» للاحتفاظ بتغييراتك. يؤدي الرجوع أو الإلغاء إلى تجاهلها.</string>
+    <string name="rsvp_rhythm_light">خفيف</string>
+    <string name="rsvp_rhythm_strong">قوي</string>
+    <string name="rsvp_rhythm_subtle">طفيف</string>
+    <string name="rsvp_rhythm_quick">سريع</string>
+    <string name="rsvp_rhythm_gradual">تدريجي</string>
+    <string name="rsvp_rhythm_preview">معاينة</string>
+    <string name="rsvp_rhythm_preview_caption">نص عربي بسرعتك الحالية.</string>
+    <string name="rsvp_rhythm_preview_error">تعذّر بدء المعاينة. انقر على «معاينة» للمحاولة مجددًا.</string>
+    <string name="rsvp_rhythm_landings_description">مدة التوقّف في نهاية كل عبارة قبل متابعة القراءة.</string>
+    <string name="rsvp_rhythm_variation_description">مدى تغيّر الإيقاع من كلمة إلى أخرى.</string>
+    <string name="rsvp_rhythm_restart_description">مدى التدرّج في السرعة عند بدء القراءة واستئنافها.</string>
+    <string name="rsvp_rhythm_stop">إيقاف المعاينة</string>
+    <string name="rsvp_rhythm_landings">نهايات العبارات</string>
+    <string name="rsvp_rhythm_variation">توكيد الكلمات</string>
+    <string name="rsvp_rhythm_restart">التدرّج عند الاستئناف</string>
+    <string name="rsvp_rhythm_sample">قُبل التقرير المفصّل الذي راجعه المحرّر. كانت نتيجته الأساسية بسيطة، لكن الأدلّة احتاجت إلى تدقيق. قرأنا الخلاصة مرة أخرى قبل أن نتخذ قرارنا.</string>
+</resources>
