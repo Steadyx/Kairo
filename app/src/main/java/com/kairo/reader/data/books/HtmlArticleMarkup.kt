@@ -3,17 +3,30 @@ package com.kairo.reader.data.books
 import com.kairo.reader.core.tokenization.REFERENCE_LABEL
 import com.kairo.reader.core.tokenization.REFERENCE_TEXT
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
+import org.jsoup.select.NodeVisitor
 
 /** Keep references outside the reading text, before either importer drops publisher IDs and links. */
 internal fun Element.prepareArticleMarkup() {
     selectFirst("#mw-content-text > .mw-parser-output")?.takeIf { it.hasText() }?.let { article ->
         article.remove()
         empty().appendChild(article)
-        article.select(".hatnote, .navbox, .shortdescription, .ambox, .mw-indicators, [role=navigation]").remove()
+        article.select(
+            ".hatnote, .navbox, .shortdescription, .ambox, .mw-indicators, .sistersitebox, .side-box, [role=navigation]"
+        ).remove()
     }
-    select("script, style, template, noscript, iframe, form, button, svg, .mw-editsection").remove()
+    select("script, style, template, noscript, iframe, form, button, svg, .mw-editsection, object, embed, input, canvas, nav").remove()
     select("[$REFERENCE_LABEL], [$REFERENCE_TEXT]").removeAttr(REFERENCE_LABEL).removeAttr(REFERENCE_TEXT)
+    select("math").forEach { math ->
+        math.select("annotation, annotation-xml").remove()
+        math.select("msup, msub, msubsup").forEach { script ->
+            script.children().getOrNull(1)?.wrap(if (script.normalName() == "msup") "<sup></sup>" else "<sub></sub>")
+            if (script.normalName() == "msubsup") script.children().getOrNull(2)?.wrap("<sup></sup>")
+        }
+        if (!math.hasText()) math.text(math.attr("alttext"))
+        if (math.hasText()) math.closest(".mwe-math-element")?.select("img.mwe-math-fallback-image-inline, img[aria-hidden=true]")?.remove()
+    }
     val candidates = select(REFERENCE_SELECTOR)
     if (candidates.isNotEmpty()) extractReferences(candidates)
     select("[hidden], [aria-hidden=true]").remove()
@@ -83,26 +96,43 @@ private fun referenceMarker(label: String, note: String = ""): Element =
 // Only infer bare numbers at sentence boundaries. Leave indexes, dates and bracketed prose alone.
 private fun Element.markPlainReferences() {
     var remaining = MAX_PLAIN_MARKERS
-    select("p, li, blockquote").asSequence().flatMap { it.textNodes() }.forEach { node ->
-        val text = node.wholeText
-        if ('[' !in text || node.parent()?.closest(EXCLUDED_CONTEXT) != null) return@forEach
-        val matches = PLAIN_REFERENCE.toPattern().matcher(text)
-        var cursor = 0
-        while (remaining > 0 && matches.find()) {
-            val start = matches.start()
-            val spaced = start > 0 && text[start - 1].isWhitespace()
-            val end = if (spaced) start - 1 else start
-            val followsStop = end > 0 && text[end - 1] in ".!?。！？"
-            val beforeStop = spaced && end > 0 && (matches.end() == text.length || text[matches.end()] in ".,;:!?。！？")
-            if (!followsStop && !beforeStop && (cursor == 0 || end != cursor)) continue
-            remaining--
-            if (end > cursor) node.before(TextNode(text.substring(cursor, end)))
-            node.before(referenceMarker(matches.group(1).orEmpty()))
-            cursor = matches.end()
+    var previous: Char? = null
+    traverse(object : NodeVisitor {
+        override fun head(node: Node, depth: Int) {
+            if (node is Element && (node.isBlock || node.normalName() == "br")) previous = null
+            if (node !is TextNode || remaining == 0) return
+            val text = node.wholeText
+            if ('[' in text && node.parent()?.closest(EXCLUDED_CONTEXT) == null) {
+                remaining -= node.markPlainReferences(previous, remaining)
+            }
+            previous = text.lastOrNull { !it.isWhitespace() } ?: previous
         }
-        if (cursor > 0) node.text(text.substring(cursor))
-        if (remaining == 0) return
+
+        override fun tail(node: Node, depth: Int) {
+            if (node is Element && node.isBlock) previous = null
+        }
+    })
+}
+
+private fun TextNode.markPlainReferences(previous: Char?, limit: Int): Int {
+    val text = wholeText
+    val matches = PLAIN_REFERENCE.toPattern().matcher(text)
+    var cursor = 0
+    var count = 0
+    while (count < limit && matches.find()) {
+        val start = matches.start()
+        var end = start
+        while (end > cursor && text[end - 1].isWhitespace()) end--
+        val prior = text.getOrNull(end - 1) ?: previous ?: continue
+        val beforeStop = end < start && (matches.end() == text.length || text[matches.end()] in ".,;:!?。！？")
+        if (prior !in ".!?。！？" && !beforeStop && (cursor == 0 || end != cursor)) continue
+        if (end > cursor) before(TextNode(text.substring(cursor, end)))
+        before(referenceMarker(matches.group(1).orEmpty()))
+        cursor = matches.end()
+        count++
     }
+    if (cursor > 0) text(text.substring(cursor))
+    return count
 }
 
 private const val MAX_REFERENCE_CHARS = 500_000

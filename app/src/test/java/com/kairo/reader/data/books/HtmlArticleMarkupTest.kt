@@ -82,8 +82,23 @@ class HtmlArticleMarkupTest {
     fun onlyUnambiguousPlainMarkersAreInferred() {
         val html = "<p>Result.[2][3] Again. [4] Last [5]. Next [2024] x<sup>2</sup> and <code>arr[2]</code> with [brackets].</p>"
         for (chapter in imports(html)) {
-            assertTrue(chapter.plainText.endsWith("Result. Again. Last. Next [2024] x2 and arr[2] with [brackets]."))
+            assertTrue(chapter.plainText.endsWith("Result. Again. Last. Next [2024] x² and arr[2] with [brackets]."))
             assertEquals(listOf("2", "3", "4", "5"), tokenizer.tokenize(chapter).flatMap { it.references }.map { it.label })
+        }
+    }
+
+    @Test
+    fun bareCitationsCanFollowInlineMarkupWithoutReinterpretingCodeOrNewParagraphs() {
+        val html = """
+            <p><em>First.</em><span>[2][3]</span> <b>Another result. [4]</b> <em>Last</em>  [5].</p>
+            <p>[6] is a label. <code>arr[2] = "Text.[7]"</code> <span>arr</span>[3].</p>
+        """.trimIndent()
+        for (chapter in imports(html)) {
+            val tokens = tokenizer.tokenize(chapter)
+            assertTrue(chapter.plainText.contains("First. Another result. Last."))
+            assertTrue(chapter.plainText.endsWith("""[6] is a label. arr[2] = "Text.[7]" arr[3]."""))
+            assertEquals(listOf("2", "3", "4", "5"), tokens.flatMap { it.references }.map { it.label })
+            assertEquals(listOf("2", "3"), tokens.first { it.references.isNotEmpty() }.references.map { it.label })
         }
     }
 
@@ -110,6 +125,6 @@ class HtmlArticleMarkupTest {
             """<h4 onclick="bad()">Opening</h4><blockquote>Quotation</blockquote><ul><li>First</li></ul><pre>Code</pre>"""
         ).last()
         assertFalse(chapter.htmlContent.contains("onclick"))
-        for (tag in listOf("h4", "blockquote", "li", "pre")) assertTrue(chapter.htmlContent.contains("<$tag>"))
+        for (tag in listOf("h4", "blockquote", "li", "pre")) assertTrue(org.jsoup.Jsoup.parse(chapter.htmlContent).select(tag).isNotEmpty())
     }
 }
