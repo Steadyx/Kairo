@@ -174,12 +174,18 @@ internal fun ArticleSupplementContent(content: ArticleSupplement, fontSizeSp: Fl
 }
 
 @Composable
+private fun Modifier.articleHorizontalScroll(): Modifier {
+    val scroll = rememberScrollState()
+    return readerHorizontalContent(scroll).horizontalScroll(scroll)
+}
+
+@Composable
 private fun ArticleTable(table: ArticleSupplement.Table, style: TextStyle) {
     val columns = remember(table) { table.rows.maxOfOrNull { row -> row.sumOf { it.columns } }?.coerceAtLeast(1) ?: 1 }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val minCell = with(LocalDensity.current) { (style.fontSize * MIN_CELL_EM).toDp() }
         val cellWidth = maxOf(minCell, maxWidth / columns)
-        LazyColumn(Modifier.heightIn(max = 400.dp).horizontalScroll(rememberScrollState()).width(cellWidth * columns)) {
+        LazyColumn(Modifier.heightIn(max = 400.dp).articleHorizontalScroll().width(cellWidth * columns)) {
             items(table.rows) { row ->
                 HorizontalDivider()
                 Row {
@@ -200,7 +206,7 @@ private fun ArticleTable(table: ArticleSupplement.Table, style: TextStyle) {
 @Composable
 private fun ArticleCode(text: String, style: TextStyle) {
     val lines = remember(text) { text.lines() }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).horizontalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp).articleHorizontalScroll().padding(bottom = 8.dp)) {
         items(lines) { Text(it, style = style, fontFamily = FontFamily.Monospace, softWrap = false) }
     }
 }

@@ -145,25 +145,23 @@ private fun ReaderLoadedContent(
             (state.fontSizeSp * STANDARD_PARAGRAPH_SPACING_FACTOR).dp.coerceIn(10.dp, 14.dp)
         }
     val onFocusBounds = rememberFocusScroll(state.listState, state.focusIndex)
-    val gestureModifier =
-        Modifier.readerPageGestures(
-            state =
-            ReaderGestureState(
-                listStateKey = state.listStateKey,
-                invertedScroll = state.invertedScroll,
-                chapterIndex = state.chapterIndex,
-                invertedScrollCommands = state.invertedScrollCommands,
-                isPageGestureEnabled = state.isPageGestureEnabled,
-            ),
-            actions =
-            ReaderGestureActions(
-                onPreviousPage = actions.onPrevPage,
-                onNextPage = actions.onNextPage,
-                onSwipePreviewChange = actions.onSwipePreviewChange,
-            ),
-        )
-
-    Box(modifier = modifier.fillMaxWidth().then(gestureModifier)) {
+    ReaderPageSurface(
+        modifier = modifier.fillMaxWidth(),
+        state =
+        ReaderGestureState(
+            listStateKey = state.listStateKey,
+            invertedScroll = state.invertedScroll,
+            chapterIndex = state.chapterIndex,
+            invertedScrollCommands = state.invertedScrollCommands,
+            isPageGestureEnabled = state.isPageGestureEnabled,
+        ),
+        actions =
+        ReaderGestureActions(
+            onPreviousPage = actions.onPrevPage,
+            onNextPage = actions.onNextPage,
+            onSwipePreviewChange = actions.onSwipePreviewChange,
+        ),
+    ) {
         LazyColumn(
             state = state.listState,
             modifier = Modifier.fillMaxSize(),

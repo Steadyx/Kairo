@@ -1,6 +1,5 @@
 package com.kairo.reader.ui.reader
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -105,7 +104,7 @@ class ReaderParagraphAccessibilityTest {
         val actions = ReaderGestureActions({ page-- }, { page++ }, { _, _ -> })
         composeRule.setContent {
             KairoTheme {
-                Box(Modifier.width(220.dp).readerPageGestures(gestures, actions)) {
+                ReaderPageSurface(Modifier.width(220.dp), gestures, actions) {
                     ArticleSupplementContent(table, 18f)
                 }
             }
