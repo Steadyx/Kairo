@@ -10,6 +10,7 @@ import java.util.Locale
 /** Presentation policy using family familiarity and spelling shape, independent of timing scores. */
 internal object RsvpWordPartSupport {
     fun split(token: Token, config: RsvpConfig, policy: RsvpLanguagePolicy): List<Token> {
+        if (token.article?.keepTogether == true) return listOf(token)
         val base = automaticBase(token, config, policy)
         val supported = base?.takeIf(::benefitsFromParts)?.let {
             splitTokenForRsvp(token.copy(text = it), PART_LENGTH, config.subwordChunkPauseMs)

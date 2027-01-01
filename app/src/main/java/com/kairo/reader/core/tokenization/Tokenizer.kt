@@ -13,6 +13,13 @@ import com.kairo.reader.core.model.withoutInlinePhysicalPageBreaks
 
 class Tokenizer {
     fun tokenize(chapter: Chapter): List<Token> {
+        if (chapter.htmlContent.startsWith(ARTICLE_PREFIX)) {
+            val quotes = QuoteState()
+            val shared = if (chapter.plainText.length > LARGE_CHAPTER_CHARS) TokenPool() else null
+            return tokenizeArticle(chapter) { paragraph ->
+                buildList { tokenizeParagraph(normalizeEpubSymbols(normalizeWhitespace(paragraph)), quotes, this, shared) }
+            }
+        }
         val cleanedText =
             if (shouldStripPageNumbers(chapter.htmlContent)) {
                 stripStandalonePageNumbers(
@@ -234,30 +241,6 @@ class Tokenizer {
         )
     }
 
-    private fun structuralPauseMs(
-        current: BlockType,
-        next: BlockType?,
-    ): Long {
-        var extra = 0L
-
-        when (current) {
-            BlockType.HEADING -> extra += HEADING_AFTER_MS
-            BlockType.BLOCKQUOTE -> extra += BLOCKQUOTE_AFTER_MS
-            BlockType.PREFORMATTED -> extra += PREFORMATTED_AFTER_MS
-            BlockType.LIST_ITEM -> if (next != BlockType.LIST_ITEM) extra += LIST_END_AFTER_MS
-            BlockType.PARAGRAPH -> Unit
-        }
-
-        when (next) {
-            BlockType.HEADING -> extra += HEADING_BEFORE_MS
-            BlockType.BLOCKQUOTE -> extra += BLOCKQUOTE_BEFORE_MS
-            BlockType.PREFORMATTED -> extra += PREFORMATTED_BEFORE_MS
-            else -> Unit
-        }
-
-        return extra.coerceAtLeast(0L)
-    }
-
     private fun extractBlockCues(html: String): List<BlockType> {
         if (html.isBlank()) return emptyList()
 
@@ -270,13 +253,7 @@ class Tokenizer {
         val matcher = BLOCK_TAG.toPattern().matcher(cleaned)
         val cues = mutableListOf<BlockType>()
         while (matcher.find()) {
-            cues += when (matcher.group(1).orEmpty().lowercase()) {
-                "li" -> BlockType.LIST_ITEM
-                "blockquote" -> BlockType.BLOCKQUOTE
-                "pre" -> BlockType.PREFORMATTED
-                "h1", "h2", "h3", "h4", "h5", "h6" -> BlockType.HEADING
-                else -> BlockType.PARAGRAPH
-            }
+            cues += blockType(matcher.group(1).orEmpty().lowercase())
         }
 
         return cues
@@ -337,7 +314,39 @@ class Tokenizer {
         }
 
     companion object {
-        private fun wordToken(text: String, inDialogue: Boolean): Token {
+        internal fun blockType(tag: String): BlockType = when (tag) {
+            "li" -> BlockType.LIST_ITEM
+            "blockquote" -> BlockType.BLOCKQUOTE
+            "pre" -> BlockType.PREFORMATTED
+            "h1", "h2", "h3", "h4", "h5", "h6" -> BlockType.HEADING
+            else -> BlockType.PARAGRAPH
+        }
+
+        internal fun structuralPauseMs(
+            current: BlockType,
+            next: BlockType?,
+        ): Long {
+            var extra = 0L
+
+            when (current) {
+                BlockType.HEADING -> extra += HEADING_AFTER_MS
+                BlockType.BLOCKQUOTE -> extra += BLOCKQUOTE_AFTER_MS
+                BlockType.PREFORMATTED -> extra += PREFORMATTED_AFTER_MS
+                BlockType.LIST_ITEM -> if (next != BlockType.LIST_ITEM) extra += LIST_END_AFTER_MS
+                BlockType.PARAGRAPH -> Unit
+            }
+
+            when (next) {
+                BlockType.HEADING -> extra += HEADING_BEFORE_MS
+                BlockType.BLOCKQUOTE -> extra += BLOCKQUOTE_BEFORE_MS
+                BlockType.PREFORMATTED -> extra += PREFORMATTED_BEFORE_MS
+                else -> Unit
+            }
+
+            return extra.coerceAtLeast(0L)
+        }
+
+        internal fun wordToken(text: String, inDialogue: Boolean): Token {
             val analysis = WordAnalyzer.analyze(text)
             return Token(
                 text = text,
@@ -446,7 +455,7 @@ class Tokenizer {
             )
     }
 
-    private enum class BlockType {
+    internal enum class BlockType {
         PARAGRAPH,
         HEADING,
         LIST_ITEM,
