@@ -142,6 +142,7 @@ data class Token(
     val asideId: Int = 0,
     val linkedAside: LinkedAside? = null,
     val references: List<SourceReference> = emptyList(),
+    val article: ArticleStyle? = null,
 ) {
     val isNonBreakingPunctuation: Boolean
         get() = punctuationRole != null && punctuationRole != PunctuationRole.SEPARATOR
