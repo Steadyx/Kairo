@@ -48,7 +48,7 @@ internal object TextImportParser {
                     ?.let(::cleanInlineMarkdown)
                     ?.takeIf(String::isNotBlank)
             }
-        val blocks = parseBlocks(lines, explicitHeading.takeIf { useHeadingAsTitle })
+        val blocks = parseWithAsides(lines, explicitHeading.takeIf { useHeadingAsTitle })
         val plainText =
             blocks
                 .joinToString(separator = "\n\n") { block -> block.plainText }
@@ -69,6 +69,49 @@ internal object TextImportParser {
             plainText = plainText,
             htmlContent = blocks.joinToString(separator = "\n") { block -> block.html },
         )
+    }
+
+    private fun parseWithAsides(lines: List<String>, title: String?): List<TextBlock> {
+        if (lines.none { it.contains("<aside", true) || it.contains("[!") }) return parseBlocks(lines, title)
+        val blocks = mutableListOf<TextBlock>()
+        var start = 0
+        var inCode = false
+        var index = 0
+        while (index < lines.size) {
+            val line = lines[index].trim()
+            if (FENCE.matches(line)) inCode = !inCode
+            val alert = ALERT.matches(line)
+            if (inCode || (!alert && !ASIDE_OPEN.containsMatchIn(line))) {
+                index++
+                continue
+            }
+            val end = if (alert) {
+                var next = index + 1
+                while (next < lines.size && lines[next].trimStart().startsWith('>') && !ALERT.matches(lines[next].trim())) next++
+                next
+            } else {
+                var last = index
+                while (last < lines.size && !lines[last].trimEnd().endsWith("</aside>", true)) last++
+                if (last == lines.size) break
+                last + 1
+            }
+            blocks += parseBlocks(lines.subList(start, index), title.takeIf { start == 0 })
+            val body = if (alert) {
+                lines.subList(index + 1, end).map { it.trimStart().removePrefix(">") }
+            } else {
+                lines.subList(index, end).map { it.replace(HTML_PARAGRAPH, "\n\n") }.flatMap(String::lines)
+            }
+            val children = parseBlocks(body, null)
+            if (children.isNotEmpty()) {
+                val text = children.joinToString("\n\n") { it.plainText }
+                val html = children.joinToString("\n", "<aside>", "</aside>") { it.html }
+                blocks += TextBlock(text, html)
+            }
+            index = end
+            start = index
+        }
+        blocks += parseBlocks(lines.subList(start, lines.size), title.takeIf { start == 0 })
+        return blocks
     }
 
     private fun parseBlocks(
@@ -223,6 +266,9 @@ internal object TextImportParser {
     private const val MAX_TITLE_LENGTH = 120
     private const val MAX_DERIVED_TITLE_LENGTH = 72
     private const val MAX_DERIVED_TITLE_WORDS = 10
+    private val ASIDE_OPEN = Regex("""^<aside(?:\s|>)""", RegexOption.IGNORE_CASE)
+    private val HTML_PARAGRAPH = Regex("""</?p\b[^>]*>""", RegexOption.IGNORE_CASE)
+    private val ALERT = Regex(""">\s*\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)]""", RegexOption.IGNORE_CASE)
     private val MARKDOWN_HEADING = Regex("^(#{1,6})\\s+(.+?)\\s*#*\\s*$")
     private const val MAX_MARKDOWN_HEADING_LEVEL = 6
     private val LIST_ITEM = Regex("^(?:([-+*]|\\d+[.)]))\\s+(.+)$")

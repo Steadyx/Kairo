@@ -5,6 +5,7 @@ import com.kairo.reader.core.dispatchers.DispatcherProvider
 import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.countWords
+import com.kairo.reader.core.tokenization.isBookAside
 import java.util.Locale
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -61,6 +62,8 @@ internal object TextFileParserEngine {
                 ?.takeIf(String::isNotBlank)
 
         dirty.select(REMOVABLE_ELEMENTS).remove()
+        // Keep the semantic block without admitting class, role or other publisher attributes.
+        dirty.body().getAllElements().filter(Element::isBookAside).forEach { it.tagName("aside") }
         val clean = Cleaner(HTML_SAFELIST).clean(dirty)
         val body = requireNotNull(clean.body()) { "HTML file has no readable body" }
         val safeHtml = body.html().trim()
@@ -127,6 +130,7 @@ internal object TextFileParserEngine {
     private val EXCESS_NEWLINES = Regex("\\n\\s*\\n(?:\\s*\\n)+")
     private val HTML_SAFELIST =
         Safelist.relaxed()
+            .addTags("aside")
             .removeTags("img")
             .removeAttributes(":all", "style", "class", "id")
 }
