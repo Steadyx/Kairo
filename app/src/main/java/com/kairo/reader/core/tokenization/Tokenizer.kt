@@ -73,9 +73,10 @@ class Tokenizer {
         // Apply links - try multiple strategies
         val filtered = tokens.withoutInlinePhysicalPageBreaks()
         val linked = applyLinks(if (filtered === tokens) tokens else filtered.toMutableList(), chapter)
-        return HtmlEmphasisApplier.apply(
+        return HtmlSourceMarkup.apply(
             linked,
             chapter.htmlContent,
+            strippedPageNumbers = cleanedText.length < chapter.plainText.length,
             normalizeText = { normalizeEpubSymbols(normalizeWhitespace(it)) },
             tokenizeInlineText = ::tokenizeInlineText,
         )
@@ -308,23 +309,7 @@ class Tokenizer {
                 .replace("Â°", "°")
                 .replace("Âº", "º")
 
-        // Collapse a minus-like sign separated from a number:
-        // " - 35c" / " – 35c" / " — 35c" / "‑35c" -> "-35c"
-        text =
-            text.replace(Regex("(^|[^\\w])[-−–—‐‑‒﹣－]\\s*(\\d)"), "$1-$2")
-
-        // Normalize temperature and percent spacing:
-        // "20 ° C" -> "20°C", "20 ºF" -> "20°F"
-        text =
-            text.replace(Regex("(\\d)\\s*[°º]\\s*([cCfFkK])"), "$1°$2")
-        // "20 ℃" -> "20℃"
-        text = text.replace(Regex("(\\d)\\s*([℃℉])"), "$1$2")
-        // "50 %" -> "50%"
-        text = text.replace(Regex("(\\d)\\s*%"), "$1%")
-        // "$ 20" -> "$20" (and same for common currency symbols).
-        text = text.replace(Regex("([$€£¥])\\s+(\\d)"), "$1$2")
-
-        return text
+        return normalizeNumberSpacing(text).replace(Regex("([$€£¥]) +(\\d)"), "$1$2")
     }
 
     private fun normalizePageBreakMarkers(input: String): String {
@@ -469,3 +454,13 @@ class Tokenizer {
         PREFORMATTED,
     }
 }
+
+// Only join numbers across spaces. A dash before a numbered aside must preserve the paragraph break.
+internal fun normalizeNumberSpacing(text: String): String =
+    text.replace(SIGNED_NUMBER, "$1-$2")
+        .replace(DEGREES, "$1°$2")
+        .replace(NUMERIC_UNIT, "$1$2")
+
+private val SIGNED_NUMBER = Regex("(^|[^\\w])[-−–—‐‑‒﹣－] *(\\d)")
+private val DEGREES = Regex("(\\d) *[°º] *([cCfFkK])")
+private val NUMERIC_UNIT = Regex("(\\d) *([℃℉%])")

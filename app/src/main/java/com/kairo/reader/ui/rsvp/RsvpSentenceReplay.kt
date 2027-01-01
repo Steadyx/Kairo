@@ -17,7 +17,7 @@ internal fun findReplaySentenceStartTokenIndex(tokens: List<Token>, currentToken
 
 private fun isSentenceBoundary(tokens: List<Token>, index: Int): Boolean {
     val token = tokens[index]
-    if (token.type == TokenType.PARAGRAPH_BREAK || token.type == TokenType.PAGE_BREAK) return true
+    if (token.endsContextFor(tokens[index + 1])) return true
     if (token.type != TokenType.PUNCTUATION) return false
     if (token.text == "…") {
         val next = (index + 1 until tokens.size).firstOrNull { candidate ->

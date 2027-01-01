@@ -9,6 +9,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import com.kairo.reader.core.model.RsvpContextAssistMode
 import com.kairo.reader.core.model.RsvpFrame
+import com.kairo.reader.core.model.RsvpResumeCursor
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.shouldInsertSpaceBeforeToken
@@ -27,6 +28,28 @@ internal fun rememberRsvpReadingContext(context: RsvpUiContext, frame: RsvpFrame
     }
 }
 
+// Convert the shared reference cursor back to note-local coordinates for both context views.
+internal fun RsvpFrame.linkedAsideContext(source: List<Token>): Pair<List<Token>, RsvpFrame>? {
+    val reference = source.getOrNull(originalTokenIndex) ?: return null
+    val note = reference.linkedAside ?: return null
+    if (tokens.none { it.asideId < 0 && it.type == TokenType.WORD }) return null
+    val start = displayOriginalStartCharacterOffset
+    val end = displayOriginalEndCharacterOffset ?: return null
+    val focus = RsvpResumeCursor.characterOffset(resumeCursor) ?: start
+    val first = note.indexAt(start)
+    val last = note.indexAt(end - 1)
+    if (first < 0 || last < first) return null
+    return note.tokens to copy(
+        originalTokenIndex = note.indexAt(focus),
+        displayOriginalStartIndex = first,
+        displayOriginalEndExclusive = last + 1,
+        displayOriginalStartCharacterOffset = start - note.startOf(first),
+        displayOriginalEndCharacterOffset = end - note.startOf(last),
+        phraseStartTokenIndex = null,
+        phraseEndTokenIndexExclusive = null,
+    )
+}
+
 /** Inline context uses source positions so split words cannot expose their unread remainder. */
 internal fun buildRsvpReadingContext(
     tokens: List<Token>,
@@ -36,6 +59,9 @@ internal fun buildRsvpReadingContext(
     language: RsvpLanguagePolicy? = null,
 ): RsvpReadingContext? {
     if (mode == RsvpContextAssistMode.OFF || tokens.isEmpty() || frame.tokens.none { it.type == TokenType.WORD }) return null
+    frame.linkedAsideContext(tokens)?.let { (words, local) ->
+        return buildRsvpReadingContext(words, local, color, mode, language)
+    }
     val fallback = resolveRsvpContextWindow(
         tokens,
         frame.displayOriginalStartIndex,
@@ -158,7 +184,7 @@ private fun resolveNearbyWordRange(
     var seenBefore = 0
     while (start > 0 && seenBefore < wordsBefore) {
         val candidate = tokens[start - 1]
-        if (candidate.isParagraphBoundary() || candidate.isClausePunctuation()) break
+        if (candidate.endsContextFor(tokens[focusIndex]) || candidate.isClausePunctuation()) break
         start -= 1
         if (candidate.type == TokenType.WORD) {
             seenBefore += 1
@@ -170,7 +196,7 @@ private fun resolveNearbyWordRange(
     var seenAfter = 0
     while (endExclusive < tokens.size && seenAfter < wordsAfter) {
         val candidate = tokens[endExclusive]
-        if (candidate.isParagraphBoundary()) break
+        if (candidate.endsContextFor(tokens[focusIndex])) break
         if (candidate.type == TokenType.WORD && isClauseBoundary(endExclusive)) break
         endExclusive += 1
         if (candidate.isClausePunctuation()) break
@@ -189,7 +215,7 @@ private fun resolveClauseRange(
     var start = focusIndex
     while (start > 0 && wordCount <= CONTEXT_MAX_CLAUSE_WORDS && !isClauseBoundary(start)) {
         val candidate = tokens[start - 1]
-        if (candidate.isParagraphBoundary() || candidate.isClausePunctuation()) break
+        if (candidate.endsContextFor(tokens[focusIndex]) || candidate.isClausePunctuation()) break
         start -= 1
         if (candidate.type == TokenType.WORD) wordCount++
     }
@@ -197,7 +223,7 @@ private fun resolveClauseRange(
     var endExclusive = focusIndex + 1
     while (endExclusive < tokens.size && wordCount <= CONTEXT_MAX_CLAUSE_WORDS) {
         val candidate = tokens[endExclusive]
-        if (candidate.isParagraphBoundary()) break
+        if (candidate.endsContextFor(tokens[focusIndex])) break
         if (candidate.type == TokenType.WORD) {
             if (isClauseBoundary(endExclusive)) break
             wordCount++
@@ -227,7 +253,7 @@ private fun resolveTickerRange(
     var previousWords = 0
     while (start > 0) {
         val candidate = tokens[start - 1]
-        if (candidate.isParagraphBoundary()) break
+        if (candidate.endsContextFor(tokens[focusIndex])) break
         if (candidate.type == TokenType.WORD && previousWords >= CONTEXT_TICKER_PREVIOUS_WORDS) {
             break
         }
@@ -239,7 +265,7 @@ private fun resolveTickerRange(
     var upcomingWords = 0
     while (endExclusive < tokens.size) {
         val candidate = tokens[endExclusive]
-        if (candidate.isParagraphBoundary()) break
+        if (candidate.endsContextFor(tokens[focusIndex])) break
         if (candidate.type == TokenType.WORD && upcomingWords >= CONTEXT_TICKER_UPCOMING_WORDS) {
             break
         }
@@ -437,6 +463,9 @@ private fun findWordAtOrAfter(tokens: List<Token>, startIndex: Int): Int {
     }
     return -1
 }
+
+internal fun Token.endsContextFor(focus: Token): Boolean =
+    isParagraphBoundary() || asideId != focus.asideId || linkedAside != null || focus.linkedAside != null
 
 private fun Token.isParagraphBoundary(): Boolean =
     type == TokenType.PARAGRAPH_BREAK || type == TokenType.PAGE_BREAK

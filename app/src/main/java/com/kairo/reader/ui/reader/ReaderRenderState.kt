@@ -150,7 +150,9 @@ private fun buildReaderImagePresentation(
 private fun resolveTitlePageImage(
     source: ReaderChapterSource,
 ): String? {
-    if (source.totalChapterWords != 0 || source.blocks.count { it is ReaderImageBlock } != 1) return null
+    if (source.totalChapterWords != 0) return null
+    val image = source.blocks.filterIsInstance<ReaderImageBlock>().singleOrNull() ?: return null
+    if (image.asideId != 0) return null
     return source.imagePaths.singleOrNull()
 }
 

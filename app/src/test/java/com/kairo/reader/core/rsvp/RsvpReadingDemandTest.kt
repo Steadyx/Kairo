@@ -1,5 +1,6 @@
 package com.kairo.reader.core.rsvp
 
+import com.kairo.reader.core.model.LinkedAside
 import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
@@ -108,6 +109,23 @@ class RsvpReadingDemandTest {
         val attached = ReadingDemandAnalyzer.attach(pieces, listOf(token), 0, english)
         assertEquals(demand(token.text).allowanceMs(150.0), attached.sumOf { it.readingDemand!!.allowanceMs(150.0) }, 0.001)
         assertEquals(attached[0].readingDemand!!.novelty, attached[1].readingDemand!!.novelty, 0.0)
+    }
+
+    @Test
+    fun linkedNoteSharesTimeOnlyBetweenPartsOfTheSameWord() {
+        val note = LinkedAside("1", "the lighthouse", listOf(word("the"), word("lighthouse")), "bay")
+        val source = word("bay1").copy(linkedAside = note)
+        val pieces = listOf(
+            ExpandedToken(word("bay"), 0, 0, 0, 3),
+            ExpandedToken(word("the"), 0, 1, 3, 6),
+            ExpandedToken(word("light"), 0, 2, 6, 11),
+            ExpandedToken(word("house"), 0, 3, 11, 16),
+        )
+        val timed = ReadingDemandAnalyzer.attach(pieces, listOf(source), 0, english)
+        assertEquals(demand("bay"), timed[0].readingDemand)
+        assertEquals(demand("the"), timed[1].readingDemand)
+        assertEquals(demand("lighthouse").copy(share = 0.5), timed[2].readingDemand)
+        assertEquals(timed[2].readingDemand, timed[3].readingDemand)
     }
 
     @Test

@@ -13,6 +13,14 @@ import org.junit.Test
 
 class Fb2ParserEngineTest {
     @Test
+    fun bodyAnnotationSurvivesImport() {
+        val xml = "<FictionBook><body><section><annotation><p>Note</p></annotation><p>Text</p></section></body></FictionBook>"
+        val chapter = Fb2ParserEngine.parse(request("novel.fb2", "fb2", xml.toByteArray())).chapters.single()
+        assertEquals("Note\n\nText", chapter.plainText)
+        assertTrue(chapter.htmlContent.contains("<aside><p>Note</p></aside>"))
+    }
+
+    @Test
     fun parseKeepsReaderTextInSyncWithNestedMarkup() {
         val xml = """
             <FictionBook><body><section>

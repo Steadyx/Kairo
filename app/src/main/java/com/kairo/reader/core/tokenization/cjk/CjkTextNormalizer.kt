@@ -2,6 +2,7 @@ package com.kairo.reader.core.tokenization.cjk
 
 import com.kairo.reader.core.model.normalizeWhitespace
 import com.kairo.reader.core.tokenization.PageNumberHeuristics
+import com.kairo.reader.core.tokenization.normalizeNumberSpacing
 
 internal object CjkTextNormalizer {
     fun normalize(text: String): String {
@@ -45,18 +46,7 @@ internal object CjkTextNormalizer {
             text
                 .replace("Â°", "°")
                 .replace("Âº", "º")
-        text =
-            text.replace(Regex("(^|[^\\w])[-−–—‐‑‒﹣－]\\s*(\\d)")) { match ->
-                "${match.groupValues[1]}-${match.groupValues[2]}"
-            }
-        text =
-            text.replace(Regex("(\\d)\\s*[°º]\\s*([cCfFkK])")) { match ->
-                "${match.groupValues[1]}°${match.groupValues[2]}"
-            }
-        text = text.replace(Regex("(\\d)\\s*([℃℉])"), "$1$2")
-        text = text.replace(Regex("(\\d)\\s*%"), "$1%")
-
-        return text
+        return normalizeNumberSpacing(text)
     }
 
     private const val FORM_FEED = "\u000C"

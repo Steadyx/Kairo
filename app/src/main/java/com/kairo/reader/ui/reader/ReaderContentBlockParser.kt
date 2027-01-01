@@ -1,7 +1,10 @@
 package com.kairo.reader.ui.reader
 
 import com.kairo.reader.core.model.MAX_READER_CHAPTER_LOCAL_IMAGE_CANDIDATES
+import com.kairo.reader.core.tokenization.mayContainAside
+import com.kairo.reader.core.tokenization.outermostAsides
 import java.util.Locale
+import org.jsoup.Jsoup
 
 private const val HEX_RADIX = 16
 internal const val READER_CHAPTER_IMAGE_LIMIT_MESSAGE =
@@ -12,7 +15,7 @@ internal class ReaderChapterImageLimitException : IllegalArgumentException(READE
 private sealed interface HtmlBlockMarker {
     data object Paragraph : HtmlBlockMarker
 
-    data class Image(val path: String, val size: ReaderImageSize?,) : HtmlBlockMarker
+    data class Image(val path: String, val size: ReaderImageSize?, val asideId: Int,) : HtmlBlockMarker
 }
 
 internal fun buildReaderBlocks(
@@ -52,9 +55,10 @@ internal fun buildReaderBlocks(
                             resolveImageAnchorTokenIndex(
                                 paragraphs = paragraphs,
                                 nextParagraphIndex = paragraphIndex,
-                                blocks = blocks,
+                                asideId = marker.asideId,
                             ),
                             imageSize = marker.size,
+                            asideId = marker.asideId,
                         ),
                     )
                     imageIndex += 1
@@ -74,23 +78,13 @@ internal fun buildReaderBlocks(
 private fun resolveImageAnchorTokenIndex(
     paragraphs: List<Paragraph>,
     nextParagraphIndex: Int,
-    blocks: List<ReaderBlock>,
+    asideId: Int,
 ): Int? {
-    paragraphs.getOrNull(nextParagraphIndex)?.let { return it.startIndex }
-
-    val previousParagraphAnchor =
-        blocks
-            .asReversed()
-            .firstNotNullOfOrNull { block ->
-                val paragraph =
-                    (block as? ReaderParagraphBlock)?.paragraph
-                        ?: return@firstNotNullOfOrNull null
-                paragraph.startIndex + paragraph.tokens.lastIndex
-            }
-
-    return previousParagraphAnchor ?: paragraphs.lastOrNull()?.let { paragraph ->
-        paragraph.startIndex + paragraph.tokens.lastIndex
-    }
+    val next = paragraphs.getOrNull(nextParagraphIndex)
+    val previous = paragraphs.getOrNull(nextParagraphIndex - 1)
+    val closesAside = asideId != 0 && previous?.asideId == asideId && next?.asideId != asideId
+    if (next != null && !closesAside) return next.startIndex
+    return previous?.let { it.startIndex + it.tokens.lastIndex }
 }
 
 private fun extractHtmlBlockMarkers(
@@ -110,11 +104,12 @@ private fun extractHtmlBlockMarkers(
         cleaned.replace(
             Regex(
                 "</?(p|div|br|h[1-6]|li|tr|blockquote|pre|ul|ol|table|" +
-                    "thead|tbody|tfoot|td|th|section|article|figure|figcaption|hr)[^>]*>",
+                    "thead|tbody|tfoot|td|th|section|article|aside|figure|figcaption|hr)[^>]*>",
                 RegexOption.IGNORE_CASE,
             ),
             "\n\n",
         )
+    val imageAsides = imageAsideIds(cleaned)
     val rawBlocks =
         blockSeparated
             .split(Regex("\\n\\s*\\n"))
@@ -175,11 +170,13 @@ private fun extractHtmlBlockMarkers(
                 addParagraphIfText(block.substring(cursor, imageMatch.start))
             }
             val src = imageMatch.src
+            val asideId = imageAsides[src]?.removeFirstOrNull() ?: 0
             val resolved = resolveInlineImagePath(src, imagePaths, fallbackIndex)
             if (resolved != null) {
                 markers += HtmlBlockMarker.Image(
                     path = resolved.first,
                     size = imageMatch.size,
+                    asideId = asideId,
                 )
                 fallbackIndex = resolved.second
             }
@@ -189,6 +186,22 @@ private fun extractHtmlBlockMarkers(
     }
 
     return markers
+}
+
+private fun imageAsideIds(html: String): Map<String, ArrayDeque<Int>> {
+    if (!html.mayContainAside()) return emptyMap()
+    val body = Jsoup.parse(html).body()
+    val ids = body.outermostAsides().withIndex().associate { (index, aside) -> aside to index + 1 }
+    if (ids.isEmpty()) return emptyMap()
+    val images = mutableMapOf<String, ArrayDeque<Int>>()
+    body.select("img, image").forEach { image ->
+        val src = image.attr("src").ifEmpty { image.attr("xlink:href").ifEmpty { image.attr("href") } }
+        if (src.isNotEmpty() && !isGuaranteedNonLocalImageSource(src)) {
+            val id = image.parents().firstNotNullOfOrNull { ids[it] } ?: 0
+            images.getOrPut(src) { ArrayDeque() }.addLast(id)
+        }
+    }
+    return images
 }
 
 private data class HtmlImageMatch(val start: Int, val endInclusive: Int, val src: String, val size: ReaderImageSize?,)

@@ -49,7 +49,10 @@ class EpubLinearNavigationDeviceTest {
                     <itemref idref="two"/></spine></package>""",
                 )
                 entry("one.xhtml", """<html><body><p>First chapter <a href="notes.xhtml#note">2</a>.</p></body></html>""")
-                entry("two.xhtml", "<html><body><p>Second chapter.</p></body></html>")
+                entry(
+                    "two.xhtml",
+                    """<html><body><p>Second chapter.</p><aside epub:type="sidebar"><p>Side note</p></aside><p>End.</p></body></html>""",
+                )
                 entry(
                     "notes.xhtml",
                     """<html><body><p>First note.</p><p id="note">Second note. <a href="one.xhtml">Back</a></p></body></html>"""
@@ -72,6 +75,8 @@ class EpubLinearNavigationDeviceTest {
             assertTrue(imported.chapters[0].htmlContent.contains("kairo://chapter/2"))
             assertTrue(imported.chapters[2].htmlContent.contains("kairo://chapter/0"))
             val noteLink = Tokenizer().tokenize(imported.chapters[0]).first { it.text == "2" }
+            val reloaded = Tokenizer().tokenize(repository.getChapter(imported.id, 1))
+            assertEquals(listOf("Side", "note"), reloaded.filter { it.asideId != 0 }.map { it.text })
             assertEquals(2, noteLink.linkChapterIndex)
             assertEquals(imported.chapters[2].plainText.indexOf("Second note"), noteLink.linkCharacterOffset)
             assertFalse(imported.chapters.any { "Unused manifest" in it.plainText || "Unmanifested" in it.plainText })

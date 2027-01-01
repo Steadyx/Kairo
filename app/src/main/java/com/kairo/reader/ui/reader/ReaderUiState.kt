@@ -38,10 +38,12 @@ data class ChapterData(
 )
 
 /**
- * A paragraph is a group of tokens between PARAGRAPH_BREAK tokens.
+ * Paragraphs end at explicit breaks and at the edges of source asides.
  * Stores the starting index for mapping back to the original token list.
  */
-data class Paragraph(val tokens: List<Token>, val startIndex: Int,)
+data class Paragraph(val tokens: List<Token>, val startIndex: Int,) {
+    val asideId: Int get() = tokens.firstOrNull()?.asideId ?: 0
+}
 
 enum class ChapterPageKind { TEXT, IMAGE, BLANK }
 
@@ -58,9 +60,11 @@ data class ChapterPage(
 
 sealed interface ReaderBlock {
     val key: String
+    val asideId: Int
 }
 
 data class ReaderParagraphBlock(val paragraph: Paragraph,) : ReaderBlock {
+    override val asideId: Int get() = paragraph.asideId
     override val key: String = "paragraph_${paragraph.startIndex}"
 }
 
@@ -71,6 +75,7 @@ data class ReaderImageBlock(
     val index: Int,
     val anchorTokenIndex: Int? = null,
     val imageSize: ReaderImageSize? = null,
+    override val asideId: Int = 0,
 ) : ReaderBlock {
     override val key: String = "image_${index}_$imagePath"
 }

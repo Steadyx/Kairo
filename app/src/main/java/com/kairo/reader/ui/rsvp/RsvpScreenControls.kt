@@ -150,9 +150,12 @@ private fun RsvpPassage(context: RsvpUiContext, preview: AnnotatedString?, compa
 @Composable
 private fun rememberPausedPreviewContent(context: RsvpUiContext): AnnotatedString? {
     if (context.presentationMode != ReadingPresentationMode.RSVP) return null
-    val tokens = context.state.book.tokens
-    if (tokens.isEmpty()) return null
-    val index = currentResumePoint(context).tokenIndex
+    val source = context.state.book.tokens
+    if (source.isEmpty()) return null
+    val frame = context.frameState.frames.getOrNull(context.runtime.frameIndex)
+    val note = remember(source, frame) { frame?.linkedAsideContext(source) }
+    val tokens = note?.first ?: source
+    val index = note?.second?.originalTokenIndex ?: currentResumePoint(context).tokenIndex
     val colors = MaterialTheme.colorScheme
     return remember(tokens, index, colors) {
         val paragraph = resolveRsvpParagraph(tokens, index) ?: return@remember null

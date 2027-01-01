@@ -5,6 +5,7 @@ import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.BookId
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.countWords
+import com.kairo.reader.core.tokenization.isBookAside
 import java.io.IOException
 import java.net.URI
 import kotlinx.coroutines.withContext
@@ -98,10 +99,17 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         val languageTag = document.selectFirst("html")?.attr("lang")?.takeIf { it.isNotBlank() }
         document.select(REMOVABLE_SELECTOR).remove()
 
-        val plainText = document.readablePlainText().stripLeadingDuplicateTitle(title)
+        document.select("aside, [role=complementary]").filter { aside ->
+            aside.parents().none { it.tagName() != "body" && it.`is`(CANDIDATE_SELECTOR) } ||
+                aside.isRelatedContent() ||
+                aside.classNames().any { PROMOTION_CLASS.containsMatchIn(it) }
+        }.forEach { it.remove() }
+
+        val blocks = document.readableBlocks().stripLeadingDuplicateTitle(title)
+        val plainText = blocks.joinToString("\n\n") { it.text }
         if (plainText.length < MIN_ARTICLE_CHARS) return null
 
-        val htmlContent = plainText.toSimpleHtml()
+        val htmlContent = blocks.toSimpleHtml()
         return Book(
             id = bookId,
             title = title,
@@ -183,13 +191,17 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
             }
             .firstOrNull()
 
-    private fun Document.readablePlainText(): String {
+    private data class ArticleBlock(val text: String, val aside: Element? = null)
+
+    private fun List<ArticleBlock>.articleLength(): Int = sumOf { it.text.length } + lastIndex.coerceAtLeast(0) * "\n\n".length
+
+    private fun Document.readableBlocks(): List<ArticleBlock> {
         val candidates =
             select(CANDIDATE_SELECTOR)
                 .asSequence()
                 .distinct()
                 .filterNot { it.tagName().equals("body", ignoreCase = true) }
-                .filterNot { it.isRelatedContent() }
+                .filterNot { it.isRelatedContent() || it.closest("aside, [role=complementary]") != null }
                 .take(MAX_CANDIDATES)
                 .toList()
                 .ifEmpty { listOfNotNull(body()) }
@@ -204,12 +216,12 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
             ?: candidates.maxByOrNull { it.readabilityScore() }
             ?: body()
         val extracted = best.extractBlockText()
-        if (extracted.length >= MIN_ARTICLE_CHARS) return extracted
+        if (extracted.articleLength() >= MIN_ARTICLE_CHARS) return extracted
 
         return body()
             .extractBlockText()
-            .takeIf { it.length >= MIN_ARTICLE_CHARS }
-            ?: body().text().normalizeText()
+            .takeIf { blocks -> blocks.articleLength() >= MIN_ARTICLE_CHARS }
+            ?: listOf(ArticleBlock(body().text().normalizeText()))
     }
 
     private fun Element.isRelatedContent(): Boolean =
@@ -226,29 +238,21 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         return paragraphLength + paragraphCount * PARAGRAPH_SCORE + headingBonus - linkLength
     }
 
-    private fun Element.extractBlockText(): String {
-        val blocks =
-            nonOverlappingBlockText()
-                .asSequence()
-                .map { it.normalizeText() }
-                .filter { it.isNotBlank() }
-                .toList()
-
-        return blocks.joinToString("\n\n")
-    }
-
-    private fun Element.nonOverlappingBlockText(): List<String> {
-        val blocks = mutableListOf<String>()
+    private fun Element.extractBlockText(): List<ArticleBlock> {
+        val blocks = mutableListOf<ArticleBlock>()
+        var aside: Element? = null
         val text = StringBuilder()
         var blockDepth = 0
         fun flush() {
-            if (text.isNotBlank()) blocks += text.toString()
+            val clean = text.toString().normalizeText()
+            if (clean.isNotBlank()) blocks += ArticleBlock(clean, aside)
             text.clear()
         }
         traverse(object : NodeVisitor {
             override fun head(node: Node, depth: Int) {
-                if (node is Element && node.normalName() in BLOCK_TAGS) {
+                if (node is Element && (node.normalName() in BLOCK_TAGS || node.isBookAside())) {
                     flush()
+                    if (aside == null && node.isBookAside()) aside = node
                     blockDepth += 1
                 }
                 if (blockDepth > 0) {
@@ -258,8 +262,9 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
             }
 
             override fun tail(node: Node, depth: Int) {
-                if (node is Element && node.normalName() in BLOCK_TAGS) {
+                if (node is Element && (node.normalName() in BLOCK_TAGS || node.isBookAside())) {
                     flush()
+                    if (node === aside) aside = null
                     blockDepth -= 1
                 } else if (blockDepth > 0 && node is Element && node.isBlock) {
                     text.append(' ')
@@ -269,19 +274,17 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         return blocks
     }
 
-    private fun String.toSimpleHtml(): String =
-        split(PARAGRAPH_SPLIT)
-            .asSequence()
-            .map { it.trim() }
-            .filter { it.isNotBlank() }
-            .joinToString(separator = "\n") { "<p>${it.escapeHtml()}</p>" }
-
-    private fun String.stripLeadingDuplicateTitle(title: String): String {
-        val parts = split(PARAGRAPH_SPLIT, limit = 2)
-        val firstBlock = parts.firstOrNull()?.normalizeText().orEmpty()
-        if (!firstBlock.equals(title.normalizeText(), ignoreCase = true)) return this
-        return parts.getOrNull(1)?.trim().orEmpty()
+    private fun List<ArticleBlock>.toSimpleHtml(): String = buildString {
+        this@toSimpleHtml.forEachIndexed { index, block ->
+            if (index > 0) append('\n')
+            if (block.aside != null && block.aside !== this@toSimpleHtml.getOrNull(index - 1)?.aside) append("<aside>")
+            append("<p>${block.text.escapeHtml()}</p>")
+            if (block.aside != null && block.aside !== this@toSimpleHtml.getOrNull(index + 1)?.aside) append("</aside>")
+        }
     }
+
+    private fun List<ArticleBlock>.stripLeadingDuplicateTitle(title: String): List<ArticleBlock> =
+        if (firstOrNull()?.text.equals(title.normalizeText(), ignoreCase = true)) drop(1) else this
 
     private fun String.normalizeText(): String =
         replace(NBSP, ' ')
@@ -320,11 +323,11 @@ class WebArticleExtractor(private val dispatcherProvider: DispatcherProvider) {
         private const val PARAGRAPH_SCORE = 80
         private const val HEADING_SCORE = 120
         private const val NBSP = '\u00A0'
-        private val PARAGRAPH_SPLIT = Regex("\\n{2,}")
+        private val PROMOTION_CLASS = Regex("(?:^|[-_])(ad|ads|advert|promo|newsletter|subscribe)(?:$|[-_])", RegexOption.IGNORE_CASE)
         private val TITLE_SEPARATORS = listOf("|", "-", "–", "—")
         private const val REMOVABLE_SELECTOR =
-            "script, style, noscript, svg, canvas, iframe, nav, aside, form, button, " +
-                "header, footer, dialog, [role=banner], [role=navigation], [role=complementary]"
+            "script, style, noscript, svg, canvas, iframe, nav, form, button, " +
+                "header, footer, dialog, [role=banner], [role=navigation]"
         private const val CANDIDATE_SELECTOR =
             "article, main, [role=main], [class*=article], [class*=post], " +
                 "[class*=entry-content], [class*=story], [class*=content], body"

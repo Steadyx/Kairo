@@ -57,13 +57,6 @@ internal fun isEmbeddedQuote(
     return adjacentSentencePunct || (prevWord != null && nextToken?.type == TokenType.WORD)
 }
 
-internal fun breakMarkerToken(type: TokenType): Token =
-    when (type) {
-        TokenType.PAGE_BREAK -> Token(text = " ", type = TokenType.PUNCTUATION)
-        TokenType.PARAGRAPH_BREAK -> Token(text = " ", type = TokenType.PUNCTUATION)
-        else -> Token(text = " ", type = TokenType.PUNCTUATION)
-    }
-
 internal fun isOpeningPunctuation(
     token: Token,
     state: ContextState,

@@ -95,6 +95,13 @@ internal object ReadingDemandAnalyzer {
             }
         }
         return expanded.map { entry ->
+            // A linked note shares one position, but its words each need their own reading time.
+            tokens[entry.originalIndex].linkedAside?.let { note ->
+                if (entry.token.type != TokenType.WORD) return@map entry
+                val word = note.tokens.getOrNull(note.indexAt(entry.sourceCharacterStart)) ?: entry.token.copy(text = note.prefix)
+                val share = displayedLength(entry.token).toDouble() / displayedLength(word)
+                return@map entry.copy(readingDemand = analyze(word, policy).copy(share = share))
+            }
             val demand = if (entry.originalEndExclusive > entry.originalIndex + 1) {
                 analyze(entry.token, policy)
             } else {

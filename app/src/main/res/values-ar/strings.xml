@@ -671,6 +671,7 @@
     <string name="library_books_filter_empty">لا توجد كتب تطابق هذا الفلتر.</string>
     <string name="saved_filter_empty">لا توجد عناصر محفوظة تطابق هذا الفلتر.</string>
     <string name="action_clear_filter">إزالة الفلتر</string>
+    <string name="reader_aside">ملاحظة جانبية</string>
     <string name="reader_start_selection_action">بدء تحديد النص</string>
     <string name="reader_extend_selection_backward_action">توسيع التحديد للخلف</string>
     <string name="reader_extend_selection_forward_action">توسيع التحديد للأمام</string>

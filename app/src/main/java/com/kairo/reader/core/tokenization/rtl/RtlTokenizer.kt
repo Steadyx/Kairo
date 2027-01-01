@@ -4,7 +4,7 @@ import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.withoutInlinePhysicalPageBreaks
 import com.kairo.reader.core.tokenization.ChapterTokenizer
-import com.kairo.reader.core.tokenization.HtmlEmphasisApplier
+import com.kairo.reader.core.tokenization.HtmlSourceMarkup
 
 class RtlTokenizer(config: RtlSegmenterConfig = RtlSegmenterConfig(),) : ChapterTokenizer {
     private val segmenter = RtlSegmenter(config)
@@ -47,6 +47,12 @@ class RtlTokenizer(config: RtlSegmenterConfig = RtlSegmenterConfig(),) : Chapter
             chapter,
             segmenter::tokenizeInlineText,
         )
-        return HtmlEmphasisApplier.apply(linked, chapter.htmlContent, RtlTextNormalizer::normalizeInlineText, segmenter::tokenizeInlineText)
+        return HtmlSourceMarkup.apply(
+            linked,
+            chapter.htmlContent,
+            strippedPageNumbers = cleanedText.length < chapter.plainText.length,
+            normalizeText = RtlTextNormalizer::normalizeInlineText,
+            tokenizeInlineText = segmenter::tokenizeInlineText,
+        )
     }
 }

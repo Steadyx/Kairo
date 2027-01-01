@@ -96,6 +96,25 @@ enum class TokenType { WORD, PUNCTUATION, PARAGRAPH_BREAK, PAGE_BREAK }
 /** Source spacing can distinguish a word-internal mark from a real pause. */
 enum class PunctuationRole { JOINER, ABBREVIATION, HESITATION, SEPARATOR }
 
+/** A reciprocal EPUB note. Its words share the reference's saved chapter position. */
+data class LinkedAside(val marker: String, val text: String, val tokens: List<Token>, val prefix: String = "") {
+    // Coordinates include any word attached to the superscript. Spaces are not playback tokens.
+    private val starts = IntArray(tokens.size).also { offsets ->
+        var offset = prefix.length
+        tokens.forEachIndexed { index, token ->
+            offsets[index] = offset
+            offset += token.text.length
+        }
+    }
+
+    fun startOf(index: Int): Int = starts[index]
+
+    fun indexAt(offset: Int): Int {
+        val match = starts.binarySearch(offset)
+        return if (match >= 0) match else -match - 2
+    }
+}
+
 data class Token(
     val text: String,
     val type: TokenType,
@@ -116,6 +135,9 @@ data class Token(
     val authorEmphasis: Boolean = false,
     val linkCharacterOffset: Int? = null,
     val punctuationRole: PunctuationRole? = null,
+    /** Chapter-local source block, shared by all paragraphs of an aside. Zero is ordinary prose. */
+    val asideId: Int = 0,
+    val linkedAside: LinkedAside? = null,
 ) {
     val isNonBreakingPunctuation: Boolean
         get() = punctuationRole != null && punctuationRole != PunctuationRole.SEPARATOR

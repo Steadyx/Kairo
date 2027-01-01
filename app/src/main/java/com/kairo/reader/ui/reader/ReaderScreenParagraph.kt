@@ -1,8 +1,11 @@
 package com.kairo.reader.ui.reader
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +31,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -35,6 +39,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kairo.reader.R
 import com.kairo.reader.core.model.RsvpConfigConstraints
@@ -73,10 +78,9 @@ internal fun ParagraphText(
 
         )
     val paragraphIndent =
-        remember(fontSizeSp) {
-            ParagraphStyle(
-                textIndent = TextIndent(firstLine = (fontSizeSp * PARAGRAPH_INDENT_FACTOR).sp),
-            )
+        remember(fontSizeSp, paragraph.asideId) {
+            val indent = if (paragraph.asideId == 0) fontSizeSp * PARAGRAPH_INDENT_FACTOR else 0f
+            ParagraphStyle(textIndent = TextIndent(firstLine = indent.sp))
         }
     val protectContrast = LocalProtectReadingContrast.current
     val pageBackground = MaterialTheme.colorScheme.background
@@ -146,6 +150,7 @@ internal fun ParagraphText(
     val startSelectionActionLabel = stringResource(R.string.reader_start_selection_action)
     val extendSelectionBackwardLabel = stringResource(R.string.reader_extend_selection_backward_action)
     val extendSelectionForwardLabel = stringResource(R.string.reader_extend_selection_forward_action)
+    val asideLabel = if (paragraph.asideId != 0) stringResource(R.string.reader_aside) else null
     val cancelSelectionLabel = stringResource(R.string.reader_cancel_selection_action)
 
     Text(
@@ -241,6 +246,7 @@ internal fun ParagraphText(
             .focusable()
             .semantics {
                 role = Role.Button
+                if (asideLabel != null) stateDescription = asideLabel
                 onClick(label = startTimedReadingActionLabel) {
                     if (currentFocusIndex >= 0) {
                         currentActions.onStartTimedReading(currentFocusIndex)
@@ -286,6 +292,19 @@ internal fun ParagraphText(
             visualContent.focusOffset?.let { actions.onFocusBounds(layout.getBoundingBox(it)) }
         },
     )
+    paragraph.tokens.forEachIndexed { index, token ->
+        val note = token.linkedAside ?: return@forEachIndexed
+        Spacer(Modifier.height(8.dp))
+        ReaderAside(note.tokens.first().asideId, null, 0.dp) {
+            Text(
+                text = "${note.marker}. ${note.text}",
+                style = baseStyle,
+                modifier = Modifier.clickable(onClickLabel = startTimedReadingActionLabel) {
+                    actions.onStartTimedReading(paragraph.startIndex + index)
+                },
+            )
+        }
+    }
 }
 
 private fun resolveParagraphFocusIndex(paragraph: Paragraph, focusIndex: Int): Int =

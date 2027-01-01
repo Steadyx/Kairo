@@ -10,6 +10,7 @@ internal object EpubMarkupInspector {
     private val BLOCK_ELEMENTS =
         setOf(
             "article",
+            "aside",
             "blockquote",
             "div",
             "figcaption",

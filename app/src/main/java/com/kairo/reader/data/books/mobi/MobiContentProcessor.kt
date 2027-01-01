@@ -2,13 +2,17 @@ package com.kairo.reader.data.books.mobi
 
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.MAX_READER_CHAPTER_LOCAL_IMAGE_CANDIDATES
+import com.kairo.reader.core.tokenization.isBookAside
+import com.kairo.reader.core.tokenization.mayContainAside
+import org.jsoup.parser.Parser
 
 internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
     private companion object {
+        val HEAD = Regex("(?is)<head\\b[^>]*>.*?</head>")
         val SCRIPT = Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE)
         val STYLE = Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE)
-        val OPEN_BLOCK = Regex("<(p|div|br|h[1-6]|li|tr)[^>]*>", RegexOption.IGNORE_CASE)
-        val CLOSE_BLOCK = Regex("</(p|div|h[1-6]|li|tr)>", RegexOption.IGNORE_CASE)
+        val OPEN_BLOCK = Regex("<(p|div|br|h[1-6]|li|tr|aside|section)[^>]*>", RegexOption.IGNORE_CASE)
+        val CLOSE_BLOCK = Regex("</(p|div|h[1-6]|li|tr|aside|section)>", RegexOption.IGNORE_CASE)
         val ANY_TAG = Regex("<[^>]+>")
         val HORIZONTAL_WHITESPACE = Regex("[ \\t]{2,}|\\t")
         val MULTIPLE_NEWLINES = Regex("\\n\\s*\\n+")
@@ -115,6 +119,7 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
     fun extractPlainText(html: String): String {
         val normalized = normalizePageBreakElements(html)
         return normalized
+            .replace(HEAD, "")
             .replace(SCRIPT, "")
             .replace(STYLE, "")
             .replace(OPEN_BLOCK, "\n")
@@ -372,12 +377,11 @@ internal class MobiContentProcessor(private val checkActive: () -> Unit = {}) {
         html: String,
         fallbackTitle: String,
     ): List<MobiChapterSlice> {
-        val headingRegex = Regex("<h[1-3][^>]*>.*?</h[1-3]>", RegexOption.IGNORE_CASE)
-        val matches = headingRegex.findAll(html).toList()
+        val matches = chapterHeadings(html)
         if (matches.size >= 2) {
             val slices = mutableListOf<MobiChapterSlice>()
             val prefixEnd = matches.first().range.first
-            val prefix = html.substring(0, prefixEnd).replace(Regex("(?is)<head\\b[^>]*>.*?</head>"), "")
+            val prefix = html.substring(0, prefixEnd).replace(HEAD, "")
             val prefixText = extractPlainText(prefix)
             if (prefixText.hasReaderContent() || prefix.contains("<img", ignoreCase = true)) {
                 slices.add(MobiChapterSlice(0, prefixEnd, fallbackTitle, prefix, prefixText))
@@ -677,6 +681,18 @@ private val pageBreakClassClosedRegex =
 private val headingBlockElementRegex = Regex("(?is)<h[1-6][^>]*>([\\s\\S]*?)</h[1-6]>")
 private val paragraphBlockElementRegex = Regex("(?is)<p[^>]*>([\\s\\S]*?)</p>")
 private val divBlockElementRegex = Regex("(?is)<div[^>]*>([\\s\\S]*?)</div>")
+
+private fun chapterHeadings(html: String): List<MatchResult> {
+    val headings = Regex("<h[1-3][^>]*>.*?</h[1-3]>", RegexOption.IGNORE_CASE).findAll(html).toList()
+    if (headings.size < 2 || !html.mayContainAside()) return headings
+
+    // Preserve source offsets for filepos links while excluding sidebar headings.
+    val sideHeadings = Parser.htmlParser().setTrackPosition(true).parseInput(html, "")
+        .select("h1, h2, h3")
+        .filter { it.parents().any { parent -> parent.isBookAside() } }
+        .mapTo(mutableSetOf()) { it.sourceRange().start().pos() }
+    return headings.filterNot { it.range.first in sideHeadings }
+}
 
 private fun cleanMobiHtmlContent(html: String): String =
     html.replace(Regex("[\\x00-\\x08\\x0B\\x0E-\\x1F]"), "")

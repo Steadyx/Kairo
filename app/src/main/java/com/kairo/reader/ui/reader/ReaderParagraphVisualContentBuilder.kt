@@ -2,7 +2,10 @@ package com.kairo.reader.ui.reader
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.BaselineShift
+import androidx.compose.ui.unit.em
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.shouldInsertSpaceBeforeToken
 import com.kairo.reader.ui.saved.displayColor
@@ -34,7 +37,7 @@ internal fun buildReaderParagraphVisualContent(
 
             val prevToken = if (localIndex > 0) paragraph.tokens[localIndex - 1] else null
             val needsSpaceBefore =
-                shouldInsertSpaceBeforeToken(token, prevToken, localIndex)
+                token.linkedAside?.marker != token.text && shouldInsertSpaceBeforeToken(token, prevToken, localIndex)
 
             if (needsSpaceBefore) append(" ")
 
@@ -42,6 +45,9 @@ internal fun buildReaderParagraphVisualContent(
             val highlightStart = if (needsSpaceBefore) start - 1 else start
             append(token.text)
             val end = length
+            token.linkedAside?.let { note ->
+                addStyle(NOTE_MARKER_STYLE, end - note.marker.length, end)
+            }
 
             addStringAnnotation(
                 tag = "tokenIndex",
@@ -115,3 +121,5 @@ private const val SEARCH_HIGHLIGHT_ALPHA = 0.18f
 private const val SELECTION_HIGHLIGHT_ALPHA = 0.22f
 private const val SEARCH_HIGHLIGHT_KEY = "search"
 private const val SELECTION_HIGHLIGHT_KEY = "selection"
+
+private val NOTE_MARKER_STYLE = SpanStyle(baselineShift = BaselineShift.Superscript, fontSize = 0.75.em)

@@ -1,6 +1,13 @@
 package com.kairo.reader.core.tokenization
 
+import org.jsoup.nodes.Element
+
 internal object PageNumberHeuristics {
+    fun isPrintedPageNumber(element: Element): Boolean =
+        element.attributesSize() > 0 &&
+            hasExplicitPageNumberMarkup(element.attributes().html()) &&
+            pageNumberValue(element.text(), allowSingleRomanNumeral = true) != null
+
     fun shouldStripStandalonePageNumbers(html: String): Boolean {
         if (html.isBlank()) return false
         return PAGE_BREAK_ATTRIBUTE_REGEX.containsMatchIn(html) ||

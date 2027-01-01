@@ -226,17 +226,19 @@ private data class DocxParagraphStyle(val name: String, val outlineLevel: Int?,)
         val normalizedName = name.lowercase(Locale.ROOT).replace(" ", "")
         return when {
             normalizedName == "title" -> DocxBlockKind.TITLE
+            normalizedName in ASIDE_STYLES -> DocxBlockKind.ASIDE
             normalizedName.startsWith("heading") || outlineLevel in HEADING_OUTLINE_LEVELS -> DocxBlockKind.HEADING
             else -> DocxBlockKind.CONTENT
         }
     }
 
     private companion object {
+        private val ASIDE_STYLES = setOf("aside", "sidebar", "sidebartext", "sidenote", "pullquote")
         private val HEADING_OUTLINE_LEVELS = 0..8
     }
 }
 
-private enum class DocxBlockKind { TITLE, HEADING, CONTENT }
+private enum class DocxBlockKind { TITLE, HEADING, ASIDE, CONTENT }
 
 private data class DocxBlock(val html: String, val plainText: String, val imagePaths: List<String>, val kind: DocxBlockKind,)
 
@@ -252,10 +254,14 @@ private class DocxMarkupRenderer(private val resolveImage: (relationshipId: Stri
                 ?.firstDirectChildNamed("pStyle")
                 ?.attributeByLocalName("val")
         val style = styleId?.let(styles::get)
-        val kind = style?.kind() ?: styleId.toFallbackKind()
+        val kind = (style ?: DocxParagraphStyle(styleId.orEmpty(), null)).kind()
         val imagePaths = mutableListOf<String>()
         val inlineHtml = renderInlineChildren(paragraph, imagePaths).trim()
-        val tag = if (kind == DocxBlockKind.HEADING || kind == DocxBlockKind.TITLE) "h2" else "p"
+        val tag = when (kind) {
+            DocxBlockKind.HEADING, DocxBlockKind.TITLE -> "h2"
+            DocxBlockKind.ASIDE -> "aside"
+            DocxBlockKind.CONTENT -> "p"
+        }
         val prefix = if (paragraph.descendantsNamed("numPr").isNotEmpty()) "&#8226; " else ""
         val html = "<$tag>$prefix$inlineHtml</$tag>"
         val plainText = if ('<' in inlineHtml) {
@@ -338,15 +344,6 @@ private class DocxMarkupRenderer(private val resolveImage: (relationshipId: Stri
         output.append("<img src=\"")
         output.append(imagePath.escapeBookHtml())
         output.append("\">")
-    }
-
-    private fun String?.toFallbackKind(): DocxBlockKind {
-        val normalized = this?.lowercase(Locale.ROOT).orEmpty()
-        return when {
-            normalized == "title" -> DocxBlockKind.TITLE
-            normalized.startsWith("heading") -> DocxBlockKind.HEADING
-            else -> DocxBlockKind.CONTENT
-        }
     }
 }
 
