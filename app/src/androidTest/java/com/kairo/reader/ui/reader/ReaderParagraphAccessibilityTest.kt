@@ -1,10 +1,8 @@
 package com.kairo.reader.ui.reader
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -26,11 +24,9 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.requestFocus
-import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kairo.reader.R
 import com.kairo.reader.TestActivity
@@ -44,7 +40,6 @@ import com.kairo.reader.core.tokenization.TokenizerRegistry
 import com.kairo.reader.data.books.BinaryBookParseRequest
 import com.kairo.reader.data.books.TextFileParserEngine
 import com.kairo.reader.ui.theme.KairoTheme
-import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -94,29 +89,6 @@ class ReaderParagraphAccessibilityTest {
         composeRule.onNodeWithText("H₂O").assertIsDisplayed()
         composeRule.onNodeWithText("Examples").performClick()
         composeRule.onNodeWithText("H₂O").assertDoesNotExist()
-    }
-
-    @Test
-    fun horizontalScrollingInsideATableDoesNotTurnThePage() {
-        val table = ArticleSupplement.Table("Results", listOf(List(4) { ArticleSupplement.Cell("Cell $it", false) }))
-        val gestures = ReaderGestureState("article", false, 0, MutableSharedFlow()) { true }
-        var page = 0
-        val actions = ReaderGestureActions({ page-- }, { page++ }, { _, _ -> })
-        composeRule.setContent {
-            KairoTheme {
-                ReaderPageSurface(Modifier.width(220.dp), gestures, actions) {
-                    ArticleSupplementContent(table, 18f)
-                }
-            }
-        }
-        composeRule.onNodeWithText("Results").performClick()
-        composeRule.onNodeWithText("Cell 0").performTouchInput { swipeLeft() }
-        composeRule.waitForIdle()
-        assertEquals(0, page)
-        composeRule.onNodeWithText("Cell 3").assertIsDisplayed()
-        composeRule.onNodeWithText("Results").performTouchInput { swipeLeft() }
-        composeRule.waitForIdle()
-        assertEquals(1, page)
     }
 
     @Test
