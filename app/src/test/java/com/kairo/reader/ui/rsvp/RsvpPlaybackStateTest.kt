@@ -1,5 +1,7 @@
 package com.kairo.reader.ui.rsvp
 
+import com.kairo.reader.core.model.ArticleStyle
+import com.kairo.reader.core.model.ArticleSupplement
 import com.kairo.reader.core.model.BookId
 import com.kairo.reader.core.model.ReaderTheme
 import com.kairo.reader.core.model.RsvpConfig
@@ -13,6 +15,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RsvpPlaybackStateTest {
+    @Test
+    fun optionalFigurePausesNeverConsumeOrReplayTheFollowingWord() {
+        val figure = ArticleSupplement.Figure(null, "A caption", "")
+        val opening = Token("(", TokenType.PUNCTUATION, article = ArticleStyle(before = listOf(figure)))
+        val word = Token("Extraordinary", TokenType.WORD)
+        val tokens = listOf(opening, word)
+        val frame = RsvpFrame(listOf(word), 120L, originalTokenIndex = 1)
+        val context = createContext(frames = listOf(frame), tokens = tokens)
+        assertTrue(tokens.hasArticleFigures())
+        assertFalse(pauseAtArticleFigure(context, frame))
+        context.runtime.pauseOnFigures = true
+        assertFalse(pauseAtArticleFigure(context, RsvpFrame(listOf(opening), 100L)))
+        assertTrue(pauseAtArticleFigure(context, frame))
+        assertFalse(context.runtime.isPlaying)
+        assertEquals(0, context.runtime.pendingFigureIndex)
+        assertEquals(1, currentResumePoint(context).tokenIndex)
+        dismissArticleFigures(context, resume = true)
+        assertTrue(context.runtime.isPlaying)
+        assertEquals(0, context.runtime.frameIndex)
+        assertFalse(pauseAtArticleFigure(context, frame))
+        assertFalse(pauseAtArticleFigure(context, frame.copy(displayOriginalStartCharacterOffset = 4)))
+    }
+
+    @Test
+    fun closingATrailingFigureCompletesPlaybackExactlyOnce() {
+        val style = ArticleStyle(after = listOf(ArticleSupplement.Figure(null, "Afterword", "")))
+        val tokens = listOf(Token("Last", TokenType.WORD, article = style))
+        val frame = RsvpFrame(tokens, 120L)
+        var finishes = 0
+        val context = createContext(frames = listOf(frame), tokens = tokens, onFinished = { finishes++ })
+        context.runtime.pauseOnFigures = true
+        completePlayback(context)
+        assertEquals(0, finishes)
+        assertFalse(context.runtime.isPlaying)
+        assertEquals(1, context.runtime.pendingFigureIndex)
+        dismissArticleFigures(context, resume = true)
+        dismissArticleFigures(context, resume = true)
+        assertTrue(context.runtime.completed)
+        assertEquals(1, finishes)
+    }
+
     @Test
     fun savingDuringWindowHandoffResumesAtTheFirstUnreadWord() {
         val tokens = List(3) { Token("word", TokenType.WORD) }

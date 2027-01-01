@@ -146,6 +146,15 @@ private fun RsvpQuickSettingsMain(
     if (context.presentationMode == ReadingPresentationMode.BIONIC) {
         RsvpQuickSettingsThemeAndFocus(context)
     } else {
+        val tokens = context.state.book.tokens
+        if (remember(tokens) { tokens.hasArticleFigures() }) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.article_pause_figures),
+                subtitle = stringResource(R.string.article_pause_figures_hint),
+                checked = context.runtime.pauseOnFigures,
+                onCheckedChange = { context.runtime.pauseOnFigures = it },
+            )
+        }
         ExpandableSettingsSection(
             title = stringResource(R.string.rsvp_quick_appearance_title),
             summary = stringResource(R.string.rsvp_quick_appearance_subtitle),
