@@ -6,9 +6,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
@@ -56,22 +58,22 @@ import com.kairo.reader.ui.theme.LocalReaderFont
 import com.kairo.reader.ui.theme.composeFontFamily
 import com.kairo.reader.ui.theme.readingColor
 
-// Rich text spans, focus semantics, and tap geometry must be built in one AnnotatedString layout pass.
-@Suppress("LongMethod")
 @Composable
 internal fun ParagraphText(
     state: ParagraphTextState,
     actions: ParagraphTextActions,
 ) {
     val paragraph = state.paragraph
-    val focusIndex = state.focusIndex
-    val fontSizeSp = state.fontSizeSp
+    val article = paragraph.tokens.firstOrNull()?.article
+    val headingLevel = article?.heading ?: 0
+    val fontSizeSp = state.fontSizeSp * articleHeadingScale(headingLevel)
     val textBrightness = state.textBrightness
     val baseStyle =
         TextStyle(
             fontFamily = LocalReaderFont.current.composeFontFamily(),
             fontSize = fontSizeSp.sp,
-            lineHeight = (fontSizeSp * 1.5f).sp,
+            lineHeight = (fontSizeSp * if (headingLevel > 0) HEADING_LEADING else BODY_LEADING).sp,
+            fontWeight = if (headingLevel > 0) FontWeight.Bold else null,
             color = readingColor(
                 MaterialTheme.colorScheme.onBackground.copy(
                     alpha =
@@ -83,11 +85,30 @@ internal fun ParagraphText(
             ),
 
         )
+    val indentBody = paragraph.asideId == 0 && headingLevel == 0 && article?.quotation != true && (article?.listDepth ?: 0) == 0
     val paragraphIndent =
-        remember(fontSizeSp, paragraph.asideId) {
-            val indent = if (paragraph.asideId == 0) fontSizeSp * PARAGRAPH_INDENT_FACTOR else 0f
+        remember(fontSizeSp, indentBody) {
+            val indent = if (indentBody) fontSizeSp * PARAGRAPH_INDENT_FACTOR else 0f
             ParagraphStyle(textIndent = TextIndent(firstLine = indent.sp))
         }
+    ArticleParagraphFrame(article, baseStyle) { top ->
+        ParagraphBody(state, actions, baseStyle, paragraphIndent, headingLevel, top)
+    }
+}
+
+// Rich text spans, focus semantics, and tap geometry must be built in one AnnotatedString layout pass.
+@Suppress("LongMethod")
+@Composable
+private fun ParagraphBody(
+    state: ParagraphTextState,
+    actions: ParagraphTextActions,
+    baseStyle: TextStyle,
+    paragraphIndent: ParagraphStyle,
+    headingLevel: Int,
+    top: Float,
+) {
+    val paragraph = state.paragraph
+    val focusIndex = state.focusIndex
     val protectContrast = LocalProtectReadingContrast.current
     val pageBackground = MaterialTheme.colorScheme.background
     val spanContrast = remember(pageBackground) { ReaderSpanContrast(pageBackground) }
@@ -140,7 +161,7 @@ internal fun ParagraphText(
         }
 
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var reference by remember(paragraph) { mutableStateOf<AnnotatedString.Range<String>?>(null) }
+    var references by remember(paragraph) { mutableStateOf(emptyList<AnnotatedString.Range<String>>()) }
     val currentAnnotated by rememberUpdatedState(visualContent.text)
     val currentFocusIndex by rememberUpdatedState(focusIndex)
     val currentActions by rememberUpdatedState(actions)
@@ -160,15 +181,9 @@ internal fun ParagraphText(
     val asideLabel = if (paragraph.asideId != 0) stringResource(R.string.reader_aside) else null
     val cancelSelectionLabel = stringResource(R.string.reader_cancel_selection_action)
 
-    val referenceActions = visualContent.text.getStringAnnotations(REFERENCE_TAG, 0, visualContent.text.length).map { note ->
-        val label = visualContent.text.text.substring(note.start, note.end)
-        CustomAccessibilityAction(stringResource(R.string.reader_reference, label)) {
-            reference = note
-            true
-        }
-    }
-    reference?.let { note ->
-        ReaderReferenceDialog(visualContent.text.text.substring(note.start, note.end), note.item) { reference = null }
+    val referenceActions = referenceActions(visualContent.text) { references = it }
+    if (references.isNotEmpty()) {
+        ReaderReferenceDialog(visualContent.text, references) { references = emptyList() }
     }
 
     Text(
@@ -194,8 +209,8 @@ internal fun ParagraphText(
                                 ).coerceAtLeast(0)
                         )
 
-                        annotations.getStringAnnotations(REFERENCE_TAG, offset, offset).firstOrNull()?.let {
-                            reference = it
+                        annotations.sourceNotes(offset, offset).firstOrNull()?.takeIf { currentSelectionRange == null }?.let {
+                            references = listOf(it)
                             return@detectTapGestures
                         }
                         // First check for chapter link tap
@@ -268,6 +283,7 @@ internal fun ParagraphText(
             .focusable()
             .semantics {
                 role = Role.Button
+                if (headingLevel > 0) heading()
                 if (asideLabel != null) stateDescription = asideLabel
                 onClick(label = startTimedReadingActionLabel) {
                     if (currentFocusIndex >= 0) {
@@ -313,7 +329,7 @@ internal fun ParagraphText(
             },
         onTextLayout = { layout ->
             layoutResult = layout
-            visualContent.focusOffset?.let { actions.onFocusBounds(layout.getBoundingBox(it)) }
+            visualContent.focusOffset?.let { actions.onFocusBounds(layout.getBoundingBox(it).translate(0f, top)) }
         },
     )
     paragraph.tokens.forEachIndexed { index, token ->
@@ -332,13 +348,51 @@ internal fun ParagraphText(
 }
 
 @Composable
-private fun ReaderReferenceDialog(label: String, text: String, onDismiss: () -> Unit) {
+private fun sourceNoteTitle(tag: String, label: String): String =
+    if (tag == DEFINITION_TAG) stringResource(R.string.article_definition, label) else stringResource(R.string.reader_reference, label)
+
+// Compose rejects 32 or more custom actions on a single accessibility node.
+private const val REFERENCE_ACTION_LIMIT = 31
+
+@Composable
+private fun referenceActions(
+    text: AnnotatedString,
+    onOpen: (List<AnnotatedString.Range<String>>) -> Unit,
+): List<CustomAccessibilityAction> {
+    val notes = remember(text) {
+        text.sourceNotes(0, text.length).distinctBy { text.text.substring(it.start, it.end) to it.item }
+    }
+    if (notes.size > REFERENCE_ACTION_LIMIT) {
+        return listOf(
+            CustomAccessibilityAction(stringResource(R.string.article_references)) {
+                onOpen(notes)
+                true
+            }
+        )
+    }
+    return notes.map { note ->
+        CustomAccessibilityAction(sourceNoteTitle(note.tag, text.text.substring(note.start, note.end))) {
+            onOpen(listOf(note))
+            true
+        }
+    }
+}
+
+@Composable
+private fun ReaderReferenceDialog(text: AnnotatedString, notes: List<AnnotatedString.Range<String>>, onDismiss: () -> Unit) {
+    val title = notes.singleOrNull()?.let { sourceNoteTitle(it.tag, text.text.substring(it.start, it.end)) }
+        ?: stringResource(R.string.article_references)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.reader_reference, label)) },
+        title = { Text(title) },
         text = {
             SelectionContainer {
-                Text(text, modifier = Modifier.verticalScroll(rememberScrollState()))
+                LazyColumn {
+                    items(notes) { note ->
+                        val label = if (notes.size == 1) "" else text.text.substring(note.start, note.end) + " "
+                        Text(label + note.item, modifier = Modifier.padding(bottom = 8.dp))
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.content_desc_close)) } },
@@ -385,6 +439,8 @@ internal data class ParagraphTextActions(
     val onFocusBounds: (Rect) -> Unit = {},
 )
 
+private const val HEADING_LEADING = 1.23f
+private const val BODY_LEADING = 1.5f
 private const val PARAGRAPH_INDENT_FACTOR = 0.55f
 
 private const val NO_PARAGRAPH_FOCUS = -1
