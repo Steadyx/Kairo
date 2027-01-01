@@ -116,6 +116,8 @@ data class Token(
     val authorEmphasis: Boolean = false,
     val linkCharacterOffset: Int? = null,
     val punctuationRole: PunctuationRole? = null,
+    /** Chapter-local source block, shared by all paragraphs of an aside. Zero is ordinary prose. */
+    val asideId: Int = 0,
 ) {
     val isNonBreakingPunctuation: Boolean
         get() = punctuationRole != null && punctuationRole != PunctuationRole.SEPARATOR

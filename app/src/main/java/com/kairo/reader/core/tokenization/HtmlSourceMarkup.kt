@@ -7,18 +7,26 @@ import org.jsoup.nodes.Element
 import org.jsoup.nodes.TextNode
 
 /** Optional source metadata. Never guess an occurrence when HTML and reading text disagree. */
-internal object HtmlEmphasisApplier {
+internal object HtmlSourceMarkup {
     fun apply(
         tokens: List<Token>,
         html: String,
+        strippedPageNumbers: Boolean,
         normalizeText: (String) -> String,
         tokenizeInlineText: (String) -> List<String>,
     ): List<Token> {
-        if (tokens.isEmpty() || !EMPHASIS_TAG.containsMatchIn(html) || html.any { it == START || it == END }) return tokens
+        if (tokens.isEmpty()) return tokens
+        val hasEmphasis = EMPHASIS_TAG.containsMatchIn(html)
+        if (!hasEmphasis && !html.mayContainAside()) return tokens
         val body = Jsoup.parse(html).body()
-        body.select("script, style, template, [hidden], [aria-hidden=true]").remove()
+        body.select("script, style, noscript, title, template").remove()
+        val asides = body.outermostAsides()
+        if (!hasEmphasis && asides.isEmpty()) return tokens
+        // Jsoup adds a space at inline images, whereas the book parsers ignore their tags.
+        body.select("img, image, svg").filterNot(Element::hasText).forEach { it.remove() }
         body.getAllElements().filter { element ->
             isPageBreak(element) ||
+                (strippedPageNumbers && PageNumberHeuristics.isPrintedPageNumber(element)) ||
                 (
                     element.isBlock &&
                         element.children().none { it.isBlock } &&
@@ -26,6 +34,53 @@ internal object HtmlEmphasisApplier {
                     )
         }.forEach { it.replaceWith(TextNode(" ")) }
         if (body.text().any { it == START || it == END }) return tokens
+        // EPUB can retain hidden footnote bodies in the chapter's reading text.
+        val annotated = applyAsides(tokens, body, asides, normalizeText, tokenizeInlineText)
+        if (!hasEmphasis) return annotated
+        if (annotated === tokens) body.select("[hidden], [aria-hidden=true]").remove()
+        return applyEmphasis(annotated, body, normalizeText, tokenizeInlineText)
+    }
+
+    private fun applyAsides(
+        tokens: List<Token>,
+        body: Element,
+        asides: List<Element>,
+        normalizeText: (String) -> String,
+        tokenizeInlineText: (String) -> List<String>,
+    ): List<Token> {
+        if (asides.isEmpty()) return tokens
+        // Align the surrounding text too, so repeated passages cannot match the wrong occurrence.
+        val markers = asides.flatMap { element ->
+            val start = TextNode(START.toString())
+            val end = TextNode(END.toString())
+            element.prependChild(start).appendChild(end)
+            listOf(start, end)
+        }
+        val marked = body.text()
+        markers.forEach { it.remove() }
+        val result = tokens.toMutableList()
+        var cursor = 0
+        for ((part, text) in marked.splitToSequence(START, END).withIndex()) {
+            val asideId = if (part % 2 == 0) 0 else (part + 1) / 2
+            for (word in tokenizeInlineText(normalizeText(text))) {
+                while (cursor < tokens.size && tokens[cursor].isBreak()) cursor++
+                val token = tokens.getOrNull(cursor) ?: return tokens
+                if (word != token.text && canonicalText(word) != canonicalText(token.text)) return tokens
+                if (asideId != 0) result[cursor] = token.copy(asideId = asideId)
+                cursor++
+            }
+        }
+        return if ((cursor until tokens.size).all { tokens[it].isBreak() }) result else tokens
+    }
+
+    private fun Token.isBreak() = type == TokenType.PARAGRAPH_BREAK || type == TokenType.PAGE_BREAK
+
+    private fun applyEmphasis(
+        tokens: List<Token>,
+        body: Element,
+        normalizeText: (String) -> String,
+        tokenizeInlineText: (String) -> List<String>,
+    ): List<Token> {
         val blockTexts = mutableMapOf<Element, String>()
         val accents = body.select("em, strong").filter { isLocalEmphasis(it, blockTexts) }
         if (accents.isEmpty()) return tokens
@@ -49,9 +104,9 @@ internal object HtmlEmphasisApplier {
     }
 
     private fun isPageBreak(element: Element): Boolean =
-        listOf(element.attr("epub:type"), element.attr("role"), element.className()).any { value ->
-            value.lowercase().split(Regex("\\s+")).any { it in PAGE_BREAK_MARKERS }
-        }
+        element.hasMarker("epub:type", PAGE_BREAK_MARKERS) ||
+            element.hasMarker("role", PAGE_BREAK_MARKERS) ||
+            element.hasMarker("class", PAGE_BREAK_MARKERS)
 
     private fun sourceRanges(
         text: String,
