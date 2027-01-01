@@ -6,11 +6,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -19,6 +21,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kairo.reader.R
 import com.kairo.reader.TestActivity
+import com.kairo.reader.core.model.SourceReference
 import com.kairo.reader.core.model.TimedReadingMode
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
@@ -151,6 +154,33 @@ class ReaderParagraphAccessibilityTest {
             assertEquals(0, focusChanges)
             assertEquals(0, timedReadingStarts)
         }
+    }
+
+    @Test
+    fun citationsOpenIndependentlyByTapOrAccessibilityActionWithoutMovingFocus() {
+        val references = listOf(SourceReference("2", "First source"), SourceReference("3", "Second source"))
+        val tokens = listOf(Token("Claim", TokenType.WORD), Token(".", TokenType.PUNCTUATION, references = references))
+        composeRule.setContent {
+            KairoTheme {
+                ParagraphText(
+                    state = ParagraphTextState(Paragraph(tokens, 0), 0, 18f, 1f, TimedReadingMode.RSVP),
+                    actions = ParagraphTextActions(
+                        onFocusChange = { error("Reference changed focus") },
+                        onStartTimedReading = { error("Reference started playback") },
+                    ),
+                )
+            }
+        }
+        val paragraph = composeRule.onNodeWithText("Claim.[2][3]")
+        paragraph.performTapAtTextOffset(10)
+        composeRule.onNodeWithText("Second source").assertIsDisplayed()
+        composeRule.onNodeWithText(composeRule.activity.getString(R.string.content_desc_close)).performClick()
+        val label = composeRule.activity.getString(R.string.reader_reference, "[2]")
+        composeRule.runOnIdle {
+            val actions = paragraph.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            assertTrue(actions.first { it.label == label }.action())
+        }
+        composeRule.onNodeWithText("First source").assertIsDisplayed()
     }
 
     @Test

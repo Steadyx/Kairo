@@ -645,6 +645,7 @@
     <string name="library_books_filter_empty">No books match this filter.</string>
     <string name="saved_filter_empty">No saved items match this filter.</string>
     <string name="action_clear_filter">Clear filter</string>
+    <string name="reader_reference">Reference %1$s</string>
     <string name="reader_aside">Aside</string>
     <string name="reader_start_selection_action">Start text selection</string>
     <string name="reader_extend_selection_backward_action">Extend selection backward</string>

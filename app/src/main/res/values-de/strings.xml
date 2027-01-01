@@ -627,6 +627,7 @@
     <string name="library_books_filter_empty">Keine Bücher entsprechen diesem Filter.</string>
     <string name="saved_filter_empty">Keine gespeicherten Elemente entsprechen diesem Filter.</string>
     <string name="action_clear_filter">Filter löschen</string>
+    <string name="reader_reference">Quelle %1$s</string>
     <string name="reader_aside">Exkurs</string>
     <string name="reader_start_selection_action">Textauswahl starten</string>
     <string name="reader_extend_selection_backward_action">Auswahl nach hinten erweitern</string>

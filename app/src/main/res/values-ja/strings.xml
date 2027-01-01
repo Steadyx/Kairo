@@ -621,6 +621,7 @@
     <string name="library_books_filter_empty">このフィルターに一致する本はありません。</string>
     <string name="saved_filter_empty">このフィルターに一致する保存項目はありません。</string>
     <string name="action_clear_filter">フィルターを解除</string>
+    <string name="reader_reference">参照 %1$s</string>
     <string name="reader_aside">補足</string>
     <string name="reader_start_selection_action">テキスト選択を開始</string>
     <string name="reader_extend_selection_backward_action">選択範囲を前に広げる</string>

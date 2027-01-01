@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.unit.em
 import com.kairo.reader.core.model.TokenType
@@ -45,6 +46,7 @@ internal fun buildReaderParagraphVisualContent(
             val highlightStart = if (needsSpaceBefore) start - 1 else start
             append(token.text)
             val end = length
+            if (token.authorEmphasis) addStyle(SpanStyle(fontWeight = FontWeight.SemiBold), start, end)
             token.linkedAside?.let { note ->
                 addStyle(NOTE_MARKER_STYLE, end - note.marker.length, end)
             }
@@ -110,12 +112,23 @@ internal fun buildReaderParagraphVisualContent(
             }
             spanContrast?.style(overlays, spanStyles, localIndex == localFocusIndex, interactiveChapterLinkTarget != null)
                 ?.let { addStyle(it, start, end) }
+
+            token.references.forEach { reference ->
+                val markerStart = length
+                append("[${reference.label}]")
+                addStyle(NOTE_MARKER_STYLE, markerStart, length)
+                if (reference.text.isNotBlank()) {
+                    addStringAnnotation(REFERENCE_TAG, reference.text, markerStart, length)
+                    addStyle(linkStyle, markerStart, length)
+                }
+            }
         }
         addStyle(paragraphIndent, start = 0, end = length)
     }
     return ReaderParagraphVisualContent(text, inlineHighlights, focusOffset)
 }
 
+internal const val REFERENCE_TAG = "sourceReference"
 private const val SAVED_HIGHLIGHT_ALPHA = 0.18f
 private const val SEARCH_HIGHLIGHT_ALPHA = 0.18f
 private const val SELECTION_HIGHLIGHT_ALPHA = 0.22f

@@ -633,6 +633,7 @@
     <string name="library_books_filter_empty">Aucun livre ne correspond à ce filtre.</string>
     <string name="saved_filter_empty">Aucun élément enregistré ne correspond à ce filtre.</string>
     <string name="action_clear_filter">Effacer le filtre</string>
+    <string name="reader_reference">Référence %1$s</string>
     <string name="reader_aside">Aparté</string>
     <string name="reader_start_selection_action">Commencer la sélection de texte</string>
     <string name="reader_extend_selection_backward_action">Étendre la sélection vers l’arrière</string>

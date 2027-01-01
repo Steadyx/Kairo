@@ -6,8 +6,13 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +37,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -134,6 +140,7 @@ internal fun ParagraphText(
         }
 
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var reference by remember(paragraph) { mutableStateOf<AnnotatedString.Range<String>?>(null) }
     val currentAnnotated by rememberUpdatedState(visualContent.text)
     val currentFocusIndex by rememberUpdatedState(focusIndex)
     val currentActions by rememberUpdatedState(actions)
@@ -153,6 +160,17 @@ internal fun ParagraphText(
     val asideLabel = if (paragraph.asideId != 0) stringResource(R.string.reader_aside) else null
     val cancelSelectionLabel = stringResource(R.string.reader_cancel_selection_action)
 
+    val referenceActions = visualContent.text.getStringAnnotations(REFERENCE_TAG, 0, visualContent.text.length).map { note ->
+        val label = visualContent.text.text.substring(note.start, note.end)
+        CustomAccessibilityAction(stringResource(R.string.reader_reference, label)) {
+            reference = note
+            true
+        }
+    }
+    reference?.let { note ->
+        ReaderReferenceDialog(visualContent.text.text.substring(note.start, note.end), note.item) { reference = null }
+    }
+
     Text(
         text = visualContent.text,
         style = baseStyle,
@@ -163,7 +181,7 @@ internal fun ParagraphText(
                 layoutResult = { layoutResult },
                 highlights = { visualContent.highlights },
             )
-            .pointerInput(Unit) {
+            .pointerInput(paragraph) {
                 detectTapGestures(
                     onTap = { position ->
                         val layout = layoutResult ?: return@detectTapGestures
@@ -176,6 +194,10 @@ internal fun ParagraphText(
                                 ).coerceAtLeast(0)
                         )
 
+                        annotations.getStringAnnotations(REFERENCE_TAG, offset, offset).firstOrNull()?.let {
+                            reference = it
+                            return@detectTapGestures
+                        }
                         // First check for chapter link tap
                         val linkHit = annotations.getStringAnnotations(
                             "chapterLink",
@@ -264,7 +286,9 @@ internal fun ParagraphText(
                     }
                 }
                 val selectionRange = currentSelectionRange
-                if (selectionRange != null) {
+                if (selectionRange == null) {
+                    if (referenceActions.isNotEmpty()) customActions = referenceActions
+                } else {
                     customActions =
                         listOf(
                             CustomAccessibilityAction(extendSelectionBackwardLabel) {
@@ -305,6 +329,20 @@ internal fun ParagraphText(
             )
         }
     }
+}
+
+@Composable
+private fun ReaderReferenceDialog(label: String, text: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.reader_reference, label)) },
+        text = {
+            SelectionContainer {
+                Text(text, modifier = Modifier.verticalScroll(rememberScrollState()))
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.content_desc_close)) } },
+    )
 }
 
 private fun resolveParagraphFocusIndex(paragraph: Paragraph, focusIndex: Int): Int =
