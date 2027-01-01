@@ -5,6 +5,8 @@ import com.kairo.reader.core.dispatchers.DispatcherProvider
 import com.kairo.reader.core.model.Book
 import com.kairo.reader.core.model.Chapter
 import com.kairo.reader.core.model.countWords
+import com.kairo.reader.core.tokenization.REFERENCE_LABEL
+import com.kairo.reader.core.tokenization.REFERENCE_TEXT
 import com.kairo.reader.core.tokenization.isBookAside
 import java.util.Locale
 import org.jsoup.Jsoup
@@ -61,7 +63,8 @@ internal object TextFileParserEngine {
                 ?.trim()
                 ?.takeIf(String::isNotBlank)
 
-        dirty.select(REMOVABLE_ELEMENTS).remove()
+        dirty.body().prepareArticleMarkup()
+        dirty.select("object, embed, input, canvas").remove()
         // Keep the semantic block without admitting class, role or other publisher attributes.
         dirty.body().getAllElements().filter(Element::isBookAside).forEach { it.tagName("aside") }
         val clean = Cleaner(HTML_SAFELIST).clean(dirty)
@@ -121,8 +124,6 @@ internal object TextFileParserEngine {
 
     private const val DEFAULT_IMPORTED_TEXT_TITLE = "Imported text"
     private const val NON_BREAKING_SPACE = '\u00A0'
-    private const val REMOVABLE_ELEMENTS =
-        "script, style, noscript, iframe, object, embed, form, input, button, canvas, svg"
     private const val BLOCK_ELEMENTS =
         "address, article, aside, blockquote, dd, div, dl, dt, figcaption, figure, footer, " +
             "h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, table, " +
@@ -131,6 +132,7 @@ internal object TextFileParserEngine {
     private val HTML_SAFELIST =
         Safelist.relaxed()
             .addTags("aside")
+            .addAttributes("sup", REFERENCE_LABEL, REFERENCE_TEXT)
             .removeTags("img")
             .removeAttributes(":all", "style", "class", "id")
 }
