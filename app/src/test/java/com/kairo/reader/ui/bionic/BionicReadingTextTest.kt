@@ -1,15 +1,54 @@
 package com.kairo.reader.ui.bionic
 
 import androidx.compose.ui.graphics.Color
+import com.kairo.reader.core.model.RsvpConfig
 import com.kairo.reader.core.model.RsvpFrame
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
+import com.kairo.reader.core.rsvp.ComprehensionRsvpEngine
 import com.kairo.reader.core.rsvp.engine.BoundaryBefore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BionicReadingTextTest {
+    @Test
+    fun shortAdjacentAsidesStaySeparateEvenWithoutParagraphBreaks() {
+        val tokens = listOf(word("Before"), word("One").copy(asideId = 1), word("Two").copy(asideId = 2), word("After"))
+        val frames = ComprehensionRsvpEngine().generateFrames(tokens, 0, RsvpConfig(enablePhraseChunking = true))
+        val chunks = buildBionicTextChunks(frames, tokens, targetWordCount = 30)
+        assertEquals(listOf("Before", "One", "Two", "After"), chunks.map { render(tokens, it).text })
+        assertEquals(listOf(false, true, true, false), chunks.map { it.inAside })
+    }
+
+    @Test
+    fun paragraphPausesBelongToTheIncomingCardWhenResumingInsideAnAside() {
+        val pause = Token("\n", TokenType.PARAGRAPH_BREAK)
+        val tokens = listOf(
+            word("Before"),
+            pause,
+            word("Extra").copy(asideId = 1),
+            pause,
+            word("Details").copy(asideId = 1),
+            pause,
+            word("After"),
+        )
+        for (start in listOf(0, 2, 4)) {
+            val frames = ComprehensionRsvpEngine().generateFrames(tokens, start, RsvpConfig())
+            val chunks = buildBionicTextChunks(frames, tokens, targetWordCount = 30)
+            val expected = if (start == 4) "Details" else "Extra\n\nDetails"
+            assertEquals(expected, render(tokens, chunks.single { it.inAside }).text)
+            assertEquals("After", render(tokens, chunks.last()).text)
+            frames.forEachIndexed { index, frame ->
+                val chunk = chunks.single { index in it.startFrameIndex until it.endFrameIndexExclusive }
+                assertEquals(frame.tokens.single().asideId != 0, chunk.inAside)
+            }
+        }
+    }
+
+    private fun render(tokens: List<Token>, chunk: BionicTextChunk, frame: RsvpFrame? = null) =
+        buildBionicAnnotatedText(tokens, chunk, frame, 0.45f, Color.Black, Color.Blue)
+
     @Test
     fun windowEndsAtTheVisibleWordBeforeADistantContinuation() {
         val tokens = List(20_001) { if (it == 0 || it == 20_000) word("word") else Token("\n", TokenType.PARAGRAPH_BREAK) }
