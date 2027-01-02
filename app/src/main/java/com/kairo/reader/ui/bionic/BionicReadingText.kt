@@ -12,9 +12,12 @@
 package com.kairo.reader.ui.bionic
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -35,14 +39,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kairo.reader.R
 import com.kairo.reader.core.model.BionicReadingPreferences
+import com.kairo.reader.core.model.RsvpContextAssistMode
 import com.kairo.reader.core.model.RsvpFrame
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.shouldInsertSpaceBeforeToken
 import com.kairo.reader.ui.rememberWindowContainerMetrics
+import com.kairo.reader.ui.rsvp.RsvpContextLabel
 import com.kairo.reader.ui.rsvp.RsvpRuntimeState
+import com.kairo.reader.ui.rsvp.linkedAsideContext
 import com.kairo.reader.ui.rsvp.resolveFontFamily
+import com.kairo.reader.ui.rsvp.resolveRsvpDisplayFrame
 import com.kairo.reader.ui.theme.LocalProtectReadingContrast
 import com.kairo.reader.ui.theme.contrastingColor
 import kotlin.math.ceil
@@ -127,7 +136,7 @@ internal fun BionicReadingText(
             .indexOfFirst { safeFrameIndex in it.startFrameIndex until it.endFrameIndexExclusive }
             .takeIf { it >= 0 }
             ?: chunks.lastIndex
-    val currentFrame = frames.getOrNull(safeFrameIndex)
+    val currentFrame = resolveRsvpDisplayFrame(frames, safeFrameIndex, RsvpContextAssistMode.OFF)
     val colorScheme = MaterialTheme.colorScheme
     val isDarkTheme = colorScheme.background.luminance() < 0.5f
     val textBrightness = runtime.currentTextBrightness.coerceIn(0.55f, 1f)
@@ -182,14 +191,21 @@ internal fun BionicReadingText(
             .coerceAtLeast(minimumTopPadding)
             .coerceAtMost(112.dp)
 
-    Box(
+    Column(
         modifier =
         Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
-        contentAlignment = Alignment.TopCenter,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val chunk = chunks[currentChunkIndex]
+        Box(Modifier.heightIn(min = paneTopPadding), contentAlignment = Alignment.BottomCenter) {
+            if (chunk.inAside && !runtime.showQuickSettings && !runtime.isPositioningMode && !runtime.isExiting) {
+                Box(Modifier.statusBarsPadding().padding(bottom = 8.dp)) {
+                    RsvpContextLabel(stringResource(R.string.reader_aside))
+                }
+            }
+        }
         BionicChunkCard(
             text =
             buildBionicAnnotatedText(
@@ -211,7 +227,6 @@ internal fun BionicReadingText(
             ),
             surfaceColor = chunkSurfaceColor,
             paneLineCount = paneLineCount,
-            modifier = Modifier.padding(top = paneTopPadding),
         )
     }
 }
@@ -254,8 +269,10 @@ internal fun buildBionicAnnotatedText(
     activeBackground: Color,
 ): AnnotatedString {
     val builder = AnnotatedString.Builder()
-    val safeStart = chunk.startTokenIndex.coerceIn(0, tokens.size)
-    val safeEnd = chunk.endTokenIndexExclusive.coerceIn(safeStart, tokens.size)
+    val source = chunk.linkedTokens ?: tokens
+    val focus = if (chunk.linkedTokens == null) activeFrame else activeFrame?.linkedAsideContext(tokens)?.second
+    val safeStart = chunk.startTokenIndex.coerceIn(0, source.size)
+    val safeEnd = chunk.endTokenIndexExclusive.coerceIn(safeStart, source.size)
     var tokenIndexInParagraph = 0
     var previousToken: Token? = null
     var previousWasBreak = false
@@ -263,7 +280,7 @@ internal fun buildBionicAnnotatedText(
     var activeHighlightEnd = 0
 
     for (tokenIndex in safeStart until safeEnd) {
-        val token = tokens[tokenIndex]
+        val token = source[tokenIndex]
         if (token.type == TokenType.PARAGRAPH_BREAK || token.type == TokenType.PAGE_BREAK) {
             if (builder.length > 0 && !previousWasBreak) builder.append("\n\n")
             tokenIndexInParagraph = 0
@@ -278,13 +295,14 @@ internal fun buildBionicAnnotatedText(
             builder.append(' ')
         }
         val tokenTextStart = builder.length
-        builder.append(token.text)
+        val text = token.linkedAside?.prefix ?: token.text
+        builder.append(text)
         val tokenTextEnd = builder.length
-        val activeRange = activeRangeForToken(activeFrame, tokenIndex, token.text.length)
+        val activeRange = activeRangeForToken(focus, tokenIndex, text.length)
 
-        if (token.type == TokenType.WORD && token.text.isNotEmpty()) {
+        if (token.type == TokenType.WORD && text.isNotEmpty()) {
             val fixationEnd =
-                tokenTextStart + bionicFixationEndOffset(token.text, fixationStrength)
+                tokenTextStart + bionicFixationEndOffset(text, fixationStrength)
             builder.addStyle(
                 SpanStyle(color = fixationColor, fontWeight = FontWeight.Bold),
                 tokenTextStart,

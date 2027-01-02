@@ -101,7 +101,7 @@ internal fun RsvpContextStage(
 }
 
 @Composable
-private fun RsvpContextLabel(label: String) {
+internal fun RsvpContextLabel(label: String) {
     val accent = readingColor(MaterialTheme.colorScheme.primary)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         HorizontalDivider(Modifier.width(24.dp), color = accent)

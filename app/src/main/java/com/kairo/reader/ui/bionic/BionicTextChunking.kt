@@ -16,6 +16,7 @@ import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.rsvp.engine.BoundaryBefore
 import com.kairo.reader.core.rsvp.engine.SKIPPABLE_BOUNDARY_PUNCTUATION
 import com.kairo.reader.core.rsvp.text.boundaryBeforeForPunctuation
+import com.kairo.reader.ui.rsvp.linkedAsideContext
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
@@ -25,6 +26,8 @@ internal data class BionicTextChunk(
     val endFrameIndexExclusive: Int,
     val startTokenIndex: Int,
     val endTokenIndexExclusive: Int,
+    val inAside: Boolean = false,
+    val linkedTokens: List<Token>? = null,
 )
 
 private data class BionicChunkSplit(
@@ -56,16 +59,55 @@ internal fun buildBionicTextChunks(
 ): List<BionicTextChunk> {
     if (frames.isEmpty() || tokens.isEmpty()) return emptyList()
 
+    val chunks = mutableListOf<BionicTextChunk>()
+    var start = 0
+    while (start < frames.size) {
+        val asideId = frames[start].asideId
+        var end = start + 1
+        while (end < frames.size) {
+            val next = frames[end]
+            if (!next.isWordSeparation && next.asideId != asideId) break
+            end++
+        }
+        chunks.appendPassage(frames.subList(start, end), start, tokens, targetWordCount, maximumWordCount, maximumCharacterCount)
+        start = end
+    }
+    return chunks
+}
+
+private val RsvpFrame.asideId: Int get() = tokens.firstOrNull()?.asideId ?: 0
+
+private fun MutableList<BionicTextChunk>.appendPassage(
+    passage: List<RsvpFrame>,
+    frameOffset: Int,
+    source: List<Token>,
+    targetWordCount: Int,
+    maximumWordCount: Int,
+    maximumCharacterCount: Int,
+) {
+    val firstWord = passage.firstOrNull { frame -> frame.tokens.any { it.type == TokenType.WORD } } ?: return
+    // Linked words share a chapter position. Only the display uses note-local coordinates.
+    val note = firstWord.linkedAsideContext(source)
+    val tokens = note?.first ?: source
+    val frames = if (note == null) {
+        passage
+    } else {
+        buildList {
+            for (frame in passage) {
+                // Keep blinks with the preceding word and leading pauses with the first word.
+                add(frame.linkedAsideContext(source)?.second ?: lastOrNull() ?: note.second)
+            }
+        }
+    }
     val target = targetWordCount.coerceAtLeast(1)
     val visualMaximum = maximumWordCount.coerceAtLeast(target)
     val visualCharacterMaximum = maximumCharacterCount.coerceAtLeast(1)
     val splits = buildBionicChunkSplits(frames, tokens)
-    if (splits.isEmpty()) return emptyList()
-    var chunkStartToken = frames.first().safeDisplayStart(tokens.size)
+    if (splits.isEmpty()) return
+    var chunkStartToken = (note?.second ?: firstWord).safeDisplayStart(tokens.size)
     val end = splits.last().endTokenIndexExclusive.coerceAtLeast(chunkStartToken)
     val tokenMetrics = buildBionicTokenMetrics(tokens.subList(chunkStartToken, end), chunkStartToken)
 
-    val chunks = mutableListOf<BionicTextChunk>()
     var chunkStartFrame = 0
     var splitCursor = 0
 
@@ -97,12 +139,14 @@ internal fun buildBionicTextChunks(
                 .coerceIn(safeStartToken, tokens.size)
 
         if (safeEndToken > safeStartToken) {
-            chunks +=
+            this +=
                 BionicTextChunk(
-                    startFrameIndex = chunkStartFrame,
-                    endFrameIndexExclusive = chosen.endFrameIndexExclusive,
+                    startFrameIndex = frameOffset + chunkStartFrame,
+                    endFrameIndexExclusive = frameOffset + chosen.endFrameIndexExclusive,
                     startTokenIndex = safeStartToken,
                     endTokenIndexExclusive = safeEndToken,
+                    inAside = firstWord.asideId != 0,
+                    linkedTokens = note?.first,
                 )
         } else if (chosen.endFrameIndexExclusive >= frames.size) {
             break
@@ -112,8 +156,6 @@ internal fun buildBionicTextChunks(
         chunkStartFrame = chosen.nextStartFrameIndex
         chunkStartToken = chosen.nextStartTokenIndex.coerceIn(0, tokens.size)
     }
-
-    return chunks
 }
 
 private fun buildBionicTokenMetrics(tokens: List<Token>, offset: Int): BionicTokenMetrics {

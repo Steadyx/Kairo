@@ -127,8 +127,7 @@ class AsideReadingDeviceTest {
         rule.runOnIdle { assertEquals(words.indexOfFirst { it.linkedAside != null }, launched) }
     }
 
-    @Test
-    fun linkedEndnoteResumesWithItsOwnWordsAndClearsTheCueOnReturn() {
+    private fun resumeLinkedEndnote(mode: TimedReadingMode): RsvpDeviceFixture {
         val (_, words) = linkedEndnote()
         val config = RsvpConfig(enablePhraseChunking = false, startDelayMs = 800L, tempoMsPerWord = 300L)
         val start = ComprehensionRsvpEngine().generateFrames(words, 0, config).first { frame ->
@@ -136,14 +135,34 @@ class AsideReadingDeviceTest {
         }
         val fixture = RsvpDeviceFixture(words, config, start.originalTokenIndex, start.resumeCursor)
         rule.setContent {
-            KairoTheme(readerTheme = ReaderTheme.DARK) { RsvpScreen(fixture.state, fixture.callbacks, fixture.dependencies) }
+            KairoTheme(readerTheme = ReaderTheme.DARK) {
+                RsvpScreen(fixture.state, fixture.callbacks, fixture.dependencies, presentationMode = mode)
+            }
         }
         val cue = label
         rule.waitUntil(10_000L) { rule.onAllNodesWithText(cue).fetchSemanticsNodes().isNotEmpty() }
+        return fixture
+    }
+
+    @Test
+    fun linkedEndnoteResumesWithItsOwnWordsAndClearsTheCueOnReturn() {
+        val fixture = resumeLinkedEndnote(TimedReadingMode.RSVP)
         capture("linked-rsvp")
         rule.waitUntil(15_000L) { fixture.consumed.any { it.tokens.any { token -> token.text == "sailed" } } }
         assertEquals("flashes", fixture.consumed.first { frame -> frame.tokens.any { it.text.isNotBlank() } }.tokens.first().text)
-        rule.onNodeWithText(cue).assertDoesNotExist()
+        rule.onNodeWithText(label).assertDoesNotExist()
+    }
+
+    @Test
+    fun bionicShowsTheLinkedNoteUnderTheCueAndClearsBothOnReturn() {
+        val fixture = resumeLinkedEndnote(TimedReadingMode.BIONIC)
+        val badge = rule.onNodeWithText(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val note = rule.onNodeWithText("flashes", substring = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(badge.bottom <= note.top)
+        rule.onNodeWithText("sailed", substring = true).assertDoesNotExist()
+        rule.waitUntil(15_000L) { fixture.consumed.any { it.tokens.any { token -> token.text == "sailed" } } }
+        rule.onNodeWithText(label).assertDoesNotExist()
+        rule.onNodeWithText("flashes", substring = true).assertDoesNotExist()
     }
 
     @Test
