@@ -36,13 +36,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kairo.reader.core.model.BionicReadingPreferences
+import com.kairo.reader.core.model.RsvpContextAssistMode
 import com.kairo.reader.core.model.RsvpFrame
 import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.shouldInsertSpaceBeforeToken
 import com.kairo.reader.ui.rememberWindowContainerMetrics
 import com.kairo.reader.ui.rsvp.RsvpRuntimeState
+import com.kairo.reader.ui.rsvp.linkedAsideContext
 import com.kairo.reader.ui.rsvp.resolveFontFamily
+import com.kairo.reader.ui.rsvp.resolveRsvpDisplayFrame
 import com.kairo.reader.ui.theme.LocalProtectReadingContrast
 import com.kairo.reader.ui.theme.contrastingColor
 import kotlin.math.ceil
@@ -127,7 +130,7 @@ internal fun BionicReadingText(
             .indexOfFirst { safeFrameIndex in it.startFrameIndex until it.endFrameIndexExclusive }
             .takeIf { it >= 0 }
             ?: chunks.lastIndex
-    val currentFrame = frames.getOrNull(safeFrameIndex)
+    val currentFrame = resolveRsvpDisplayFrame(frames, safeFrameIndex, RsvpContextAssistMode.OFF)
     val colorScheme = MaterialTheme.colorScheme
     val isDarkTheme = colorScheme.background.luminance() < 0.5f
     val textBrightness = runtime.currentTextBrightness.coerceIn(0.55f, 1f)
@@ -254,8 +257,10 @@ internal fun buildBionicAnnotatedText(
     activeBackground: Color,
 ): AnnotatedString {
     val builder = AnnotatedString.Builder()
-    val safeStart = chunk.startTokenIndex.coerceIn(0, tokens.size)
-    val safeEnd = chunk.endTokenIndexExclusive.coerceIn(safeStart, tokens.size)
+    val source = chunk.linkedTokens ?: tokens
+    val focus = if (chunk.linkedTokens == null) activeFrame else activeFrame?.linkedAsideContext(tokens)?.second
+    val safeStart = chunk.startTokenIndex.coerceIn(0, source.size)
+    val safeEnd = chunk.endTokenIndexExclusive.coerceIn(safeStart, source.size)
     var tokenIndexInParagraph = 0
     var previousToken: Token? = null
     var previousWasBreak = false
@@ -263,7 +268,7 @@ internal fun buildBionicAnnotatedText(
     var activeHighlightEnd = 0
 
     for (tokenIndex in safeStart until safeEnd) {
-        val token = tokens[tokenIndex]
+        val token = source[tokenIndex]
         if (token.type == TokenType.PARAGRAPH_BREAK || token.type == TokenType.PAGE_BREAK) {
             if (builder.length > 0 && !previousWasBreak) builder.append("\n\n")
             tokenIndexInParagraph = 0
@@ -278,13 +283,14 @@ internal fun buildBionicAnnotatedText(
             builder.append(' ')
         }
         val tokenTextStart = builder.length
-        builder.append(token.text)
+        val text = token.linkedAside?.prefix ?: token.text
+        builder.append(text)
         val tokenTextEnd = builder.length
-        val activeRange = activeRangeForToken(activeFrame, tokenIndex, token.text.length)
+        val activeRange = activeRangeForToken(focus, tokenIndex, text.length)
 
-        if (token.type == TokenType.WORD && token.text.isNotEmpty()) {
+        if (token.type == TokenType.WORD && text.isNotEmpty()) {
             val fixationEnd =
-                tokenTextStart + bionicFixationEndOffset(token.text, fixationStrength)
+                tokenTextStart + bionicFixationEndOffset(text, fixationStrength)
             builder.addStyle(
                 SpanStyle(color = fixationColor, fontWeight = FontWeight.Bold),
                 tokenTextStart,
