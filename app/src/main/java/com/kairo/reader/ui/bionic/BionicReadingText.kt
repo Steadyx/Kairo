@@ -12,9 +12,12 @@
 package com.kairo.reader.ui.bionic
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -28,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -35,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kairo.reader.R
 import com.kairo.reader.core.model.BionicReadingPreferences
 import com.kairo.reader.core.model.RsvpContextAssistMode
 import com.kairo.reader.core.model.RsvpFrame
@@ -42,6 +47,7 @@ import com.kairo.reader.core.model.Token
 import com.kairo.reader.core.model.TokenType
 import com.kairo.reader.core.model.shouldInsertSpaceBeforeToken
 import com.kairo.reader.ui.rememberWindowContainerMetrics
+import com.kairo.reader.ui.rsvp.RsvpContextLabel
 import com.kairo.reader.ui.rsvp.RsvpRuntimeState
 import com.kairo.reader.ui.rsvp.linkedAsideContext
 import com.kairo.reader.ui.rsvp.resolveFontFamily
@@ -185,14 +191,21 @@ internal fun BionicReadingText(
             .coerceAtLeast(minimumTopPadding)
             .coerceAtMost(112.dp)
 
-    Box(
+    Column(
         modifier =
         Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp),
-        contentAlignment = Alignment.TopCenter,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val chunk = chunks[currentChunkIndex]
+        Box(Modifier.heightIn(min = paneTopPadding), contentAlignment = Alignment.BottomCenter) {
+            if (chunk.inAside && !runtime.showQuickSettings && !runtime.isPositioningMode && !runtime.isExiting) {
+                Box(Modifier.statusBarsPadding().padding(bottom = 8.dp)) {
+                    RsvpContextLabel(stringResource(R.string.reader_aside))
+                }
+            }
+        }
         BionicChunkCard(
             text =
             buildBionicAnnotatedText(
@@ -214,7 +227,6 @@ internal fun BionicReadingText(
             ),
             surfaceColor = chunkSurfaceColor,
             paneLineCount = paneLineCount,
-            modifier = Modifier.padding(top = paneTopPadding),
         )
     }
 }
